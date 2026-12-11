@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -39,6 +40,23 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var pendingReference: String? = null
 
+    /** Page currently shown (set on the UI thread, read by the JavaScript bridge thread). */
+    @Volatile private var currentUrl: String = "about:blank"
+
+    private fun origin(url: String?): String {
+        val u = Uri.parse(url ?: return "")
+        return "${u.scheme}://${u.host}:${if (u.port == -1) (if (u.scheme == "https") 443 else 80) else u.port}"
+    }
+
+    /** Only the configured laptop may use the payment bridge. */
+    private fun trusted(): Boolean {
+        val server = prefs.getString("server", null) ?: return false
+        return origin(currentUrl) == origin(server)
+    }
+
+    /** The local setup page (about:blank) may only set the laptop address. */
+    private fun onSetupPage(): Boolean = currentUrl.startsWith("about:") || currentUrl.startsWith("data:")
+
     private val prefs by lazy { getSharedPreferences("kassa", Context.MODE_PRIVATE) }
 
     private val paymentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -56,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     out.put("status", "completed")
                         .put("amount", p.amount)
                         .put("zettleReference", p.reference?.id ?: ref)
-                        .put("details", p.toString().take(1500))
+                    // no card details (masked card number etc.) leave the payment SDK
                 }
                 is ZettleResult.Failed -> out.put("status", "failed").put("reason", zr.reason.toString())
                 is ZettleResult.Cancelled -> out.put("status", "cancelled")
@@ -79,6 +97,16 @@ class MainActivity : ComponentActivity() {
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.webChromeClient = WebChromeClient()
         web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                currentUrl = url ?: "about:blank"
+            }
+
+            // stay on the laptop's pages; never open other sites inside the till
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                val server = prefs.getString("server", null) ?: return true
+                return origin(req.url.toString()) != origin(server)
+            }
+
             override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
                 if (req.isForMainFrame) showSetup("Could not reach ${prefs.getString("server", "")} (${err.description}). " +
                         "Is the beurs app running on the laptop, and is this tablet on the same Wi-Fi?")
@@ -138,18 +166,19 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface fun isLoggedIn(): Boolean =
-            ZettleSDK.instance?.authState?.value is User.AuthState.LoggedIn
+            trusted() && ZettleSDK.instance?.authState?.value is User.AuthState.LoggedIn
 
-        @JavascriptInterface fun login() = runOnUiThread { ZettleSDK.instance?.login(this@MainActivity) }
+        @JavascriptInterface fun login() = runOnUiThread { if (trusted()) ZettleSDK.instance?.login(this@MainActivity) }
 
-        @JavascriptInterface fun logout() = runOnUiThread { ZettleSDK.instance?.logout() }
+        @JavascriptInterface fun logout() = runOnUiThread { if (trusted()) ZettleSDK.instance?.logout() }
 
         @JavascriptInterface fun readerSettings() = runOnUiThread {
-            startActivity(CardReaderAction.Settings.show(this@MainActivity))
+            if (trusted()) startActivity(CardReaderAction.Settings.show(this@MainActivity))
         }
 
         /** amountCents in the account currency; reference must be unique per payment (max 128 chars). */
         @JavascriptInterface fun charge(amountCents: Long, reference: String) = runOnUiThread {
+            if (!trusted() || amountCents <= 0 || reference.isBlank() || reference.length > 128) return@runOnUiThread
             if (pendingReference != null) {
                 sendToPage("window.kassaResult && window.kassaResult(${JSONObject().put("status", "failed").put("reason", "another payment is still running").put("reference", reference)})")
                 return@runOnUiThread
@@ -165,6 +194,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun setServer(url: String) {
+            if (!onSetupPage()) return     // only from the built-in setup page
             var u = url.trim().trimEnd('/')
             if (u.isNotEmpty() && !u.startsWith("http")) u = "http://$u"
             if (u.isNotEmpty() && !Regex(":\\d+$").containsMatchIn(u.substringAfter("://"))) u = "$u:8000"

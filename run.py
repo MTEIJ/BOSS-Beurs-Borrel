@@ -59,7 +59,7 @@ async def main(config_path: Path) -> int:
    Till (tablet app)     http://{ip}:{s.port}   <- type this address in the BOSS Beurs Kassa app
    Public link           {('shown in /admin once ' + cfg.tunnel.provider + ' is connected') if cfg.tunnel.provider != 'none' else 'off (tunnel.provider: none)'}
 
-   Admin PIN: {s.admin_pin}
+   Admin PIN: {s.admin_pin}   Till PIN: {s.till_pin or "(same as admin - set server.till_pin)"}
    Stop: press Ctrl+C here (in zettle-write mode this restores the original prices).
 """)
 

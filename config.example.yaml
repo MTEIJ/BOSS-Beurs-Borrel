@@ -14,7 +14,8 @@ server:
   host: 0.0.0.0        # 0.0.0.0 = reachable from other devices on the Wi-Fi
   port: 8000           # everything incl. /admin - local network only
   public_port: 8001    # read-only screens (/ticker, /bar) - this one goes through the tunnel
-  admin_pin: "1234"    # CHANGE THIS - needed for the /admin page
+  admin_pin: "1234"    # CHANGE THIS - at least 6 digits; full control (/admin)
+  till_pin: ""         # PIN for the bar tablet: can only sell (/pos), not change prices; empty = admin PIN
 
 # Public link for the screens (TV, phones, anyone).
 # Only the read-only public_port is shared; /admin is never reachable from outside.

@@ -33,8 +33,9 @@ def make_symbols(names: list[str], given: list[str] | None = None) -> list[str]:
     given = given or [""] * len(names)
     out, used = [], set(s.upper() for s in given if s)
     for name, g in zip(names, given):
+        g = re.sub(r"[^A-Z0-9]", "", (g or "").upper())[:6]
         if g:
-            out.append(g.upper())
+            out.append(g)
             continue
         words = re.findall(r"[A-Za-z]+", name) or ["X"]
         words = [w for w in words if w.lower() not in ("beurs", "de", "het", "van")] or words
@@ -181,7 +182,8 @@ class Market:
         self._log("info", f"{s.cfg.name}: " + (f"fixed price €{s.fixed:.2f}" if s.fixed is not None else "back to market price"), self.clock())
 
     def set_category(self, drink_id: str, category: str) -> None:
-        self.drinks[drink_id].cfg.category = " ".join((category or "").split())[:40]
+        clean = "".join(ch for ch in (category or "") if ch.isprintable())
+        self.drinks[drink_id].cfg.category = " ".join(clean.split())[:40]
         self.version += 1
 
     def set_limits(self, drink_id: str, floor: float | None = None, ceiling: float | None = None,

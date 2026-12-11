@@ -176,6 +176,7 @@
 </div>
 
 <script>
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
 const eur = (x) => "€" + (x || 0).toFixed(2).replace(".", ",");
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -253,7 +254,15 @@ document.addEventListener("change", async (e) => {
 });
 document.addEventListener("input", (e) => { if (e.target.classList.contains("fi")) e.target.dataset.dirty = "1"; });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target.classList.contains("fi") || e.target.classList.contains("set"))) e.target.blur(); });
-function download(kind) { window.location = `/api/admin/export/${kind}.csv?pin=${encodeURIComponent(PIN)}`; }
+async function download(kind) {   // PIN in a header, never in the URL (URLs end up in browser history)
+  try {
+    const r = await fetch(`/api/admin/export/${kind}.csv`, { headers: { "X-Admin-Pin": PIN } });
+    if (!r.ok) throw new Error(`error ${r.status}`);
+    const name = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || `beurs-${kind}.csv`;
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: name });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { $("visMsg").textContent = "Download failed: " + e.message; }
+}
 $("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
 $("stopBtn").onclick = async () => {
   if (!confirmClose()) return;
@@ -307,10 +316,9 @@ function renderItems(s, q) {
   const groups = [];   // keep the order in which categories first appear (Zettle order)
   list.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
   lastCats = groups.map(g => g.cat); lastShown = list.map(d => d.id);
-  $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${c}">`).join("");
+  $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${esc(c)}">`).join("");
   const open = g => q || !folded.has(g.cat);
   const key = groups.map(g => g.cat + (open(g) ? ":" + g.items.map(d => d.id).join() : ":-")).join("|");
-  const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   if (key !== rowsKey) {          // build the rows once; afterwards only update values
     rowsKey = key;
     $("rows").innerHTML = groups.map(g => `<tr class="cat" data-cat="${esc(g.cat)}" onclick="toggleFold(this.dataset.cat)">
@@ -418,14 +426,14 @@ function drawPnl(now, cur) {
 }
 async function loadInfo() {
   const info = await api("/api/admin/info");
-  $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${w}</div>`).join("") +
-    (info.skipped && info.skipped.length ? `<div class="msg" style="margin-top:8px">Not on the beurs (no fixed price in Zettle): ${info.skipped.join(", ")}</div>` : "");
+  $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${esc(w)}</div>`).join("") +
+    (info.skipped && info.skipped.length ? `<div class="msg" style="margin-top:8px">Not on the beurs (no fixed price in Zettle): ${esc(info.skipped.join(", "))}</div>` : "");
   $("reloadBtn").hidden = info.mode === "demo";
 }
 
 async function tick() {
   const full = Date.now() - pnlFull > 60000; if (full) pnlFull = Date.now();
-  let s; try { s = await (await fetch(`/api/state?history=${full}&all=true`, { cache: "no-store" })).json(); } catch (e) { return; }
+  let s; try { s = await (await fetch(`/api/state?history=${full}&all=true`, { cache: "no-store", headers: { "X-Admin-Pin": PIN } })).json(); } catch (e) { return; }
   $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
   $("statusText").textContent = s.crash ? "Crash" : s.running ? "Market open" : "Closed";
   $("startBtn").disabled = s.running; $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
@@ -440,15 +448,15 @@ async function tick() {
   $("syncMsg").textContent = sy.message || "";
   $("syncTimes").innerHTML = s.mode === "demo" ? "Simulated customers are buying drinks." :
     `Last sales check: ${ago(sy.last_poll, s.now)}` + (s.mode === "zettle-write" ? ` · Last price push: ${ago(sy.last_push, s.now)}` +
-    (sy.backup_file ? `<br>Backup: ${sy.backup_file}` : "") + (sy.restored === true ? "<br>✅ Original prices restored" : "") : "") +
-    (sy.errors && sy.errors.length ? `<br>Recent problems:<br>` + sy.errors.map(e => "· " + e.text).join("<br>") : "");
+    (sy.backup_file ? `<br>Backup: ${esc(sy.backup_file)}` : "") + (sy.restored === true ? "<br>✅ Original prices restored" : "") : "") +
+    (sy.errors && sy.errors.length ? `<br>Recent problems:<br>` + sy.errors.map(e => "· " + esc(e.text)).join("<br>") : "");
 
   const pub = s.public;
   $("pubMsg").className = "msg" + (pub && pub.url ? "" : pub ? " warn" : "");
   $("pubMsg").innerHTML = !pub ? "Off - screens only on the local network" :
-    pub.url ? `<a href="${pub.url}/ticker" target="_blank">${pub.url}/ticker</a>` +
+    pub.url ? `<a href="${esc(pub.url)}/ticker" target="_blank">${esc(pub.url)}/ticker</a>` +
       (pub.expires_in != null ? `<br><span class="muted">Free Pinggy: this link changes in ~${fmtTime(pub.expires_in)}. Add a Pro token for a fixed link.</span>` : "")
-    : `${pub.status}…`;
+    : `${esc(pub.status)}…`;
 
   renderPnl(s);
   $("kSold").textContent = s.totals.sold.toFixed(0);
@@ -461,7 +469,7 @@ async function tick() {
   const on = s.drinks.filter(d => !d.hidden).length;
   $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs`;
   renderItems(s, q);
-  $("events").innerHTML = (s.events || []).map(e => `<div><span class="muted num">${new Date(e.t * 1000).toLocaleTimeString("nl-NL")}</span> ${e.text}</div>`).join("");
+  $("events").innerHTML = (s.events || []).map(e => `<div><span class="muted num">${new Date(e.t * 1000).toLocaleTimeString("nl-NL")}</span> ${esc(e.text)}</div>`).join("");
 }
 
 if (PIN) api("/api/admin/info").then(() => { $("main").hidden = false; loadInfo(); loadSettings(); tick(); }).catch(() => {});

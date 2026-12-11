@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import hmac
 import io
 import logging
 import time
@@ -12,7 +13,7 @@ from pathlib import Path
 import httpx
 import qrcode
 import qrcode.image.svg
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -71,7 +72,6 @@ class CompleteIn(BaseModel):
     method: str                     # "card" or "cash"
     amount: int | None = None       # cents actually charged (card)
     zettle_reference: str = ""
-    details: str = ""
 
 
 class CancelIn(BaseModel):
@@ -183,6 +183,25 @@ def public_snapshot(snap: dict) -> dict:
     return snap
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+def add_security_headers(app: FastAPI) -> None:
+    @app.middleware("http")
+    async def _headers(request, call_next):
+        resp = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        if request.url.path.startswith("/api/"):
+            resp.headers.setdefault("Cache-Control", "no-store")
+        return resp
+
+
 def create_app(cfg: Config, **kw) -> FastAPI:
     """Backwards-compatible: just the main (LAN) app."""
     return create_apps(cfg, **kw)[0]
@@ -274,14 +293,40 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 except Exception as e:
                     log.error("Restore failed: %s. Run again and press 'Close beurs'.", e)
 
-    app = FastAPI(title="BOSS Beurs Borrel", lifespan=lifespan)
+    # no automatic API docs: they would list every admin endpoint to anyone on the Wi-Fi
+    app = FastAPI(title="BOSS Beurs Borrel", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    add_security_headers(app)
     app.state.market = market
     app.state.runtime = state
 
-    def require_pin(x_admin_pin: str = Header(default=""), pin: str = ""):
-        if (x_admin_pin or pin) != str(cfg.server.admin_pin):
-            raise HTTPException(401, "Wrong PIN")
+    # ---- PINs: admin (everything) and till (only the till endpoints), with lockout after wrong attempts
+    failures: dict[str, list[float]] = {}
+    MAX_FAILS, WINDOW, LOCK = 5, 300, 300
+
+    def _check(request: Request, given: str, allowed: list[str]) -> None:
+        ip = request.client.host if request.client else "?"
+        now = time.time()
+        recent = [t for t in failures.get(ip, []) if now - t < WINDOW]
+        if len(recent) >= MAX_FAILS and now - recent[-1] < LOCK:
+            raise HTTPException(429, "Too many wrong PINs - wait 5 minutes")
+        if any(p and hmac.compare_digest(given.encode(), str(p).encode()) for p in allowed):
+            failures.pop(ip, None)
+            return
+        recent.append(now)
+        failures[ip] = recent
+        log.warning("Wrong PIN from %s (%d in the last 5 min)", ip, len(recent))
+        raise HTTPException(401, "Wrong PIN")
+
+    def require_pin(request: Request, x_admin_pin: str = Header(default="")):
+        _check(request, x_admin_pin, [cfg.server.admin_pin])
+
+    def require_till(request: Request, x_admin_pin: str = Header(default="")):
+        _check(request, x_admin_pin, [cfg.server.till_pin or cfg.server.admin_pin, cfg.server.admin_pin])
+
+    def is_admin(request: Request) -> bool:
+        given = request.headers.get("x-admin-pin", "")
+        return bool(given) and hmac.compare_digest(given.encode(), str(cfg.server.admin_pin).encode())
 
     exports_dir = cfg.base_dir / "exports"
     image_dir = cfg.base_dir / "cache" / "images"
@@ -291,7 +336,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         """Product photo from Zettle, downloaded once and then served from the local cache."""
         s = market.drinks.get(item_id)
         url = s.cfg.image if s else ""
-        if not url or not httpx.URL(url).host.endswith(("izettle.com", "zettle.com")):
+        host = httpx.URL(url).host if url else ""
+        if not url or not any(host == h or host.endswith("." + h) for h in ("izettle.com", "zettle.com")):
             raise HTTPException(404, "No image")
         path = image_dir / (hashlib.sha1(url.encode()).hexdigest() + ".img")
         if not path.exists():
@@ -327,8 +373,11 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         return snap
 
     @app.get("/api/state")
-    def get_state(history: bool = True, all: bool = False):
-        return full_state(history, include_hidden=all)
+    def get_state(request: Request, history: bool = True, all: bool = False):
+        # money figures and hidden items only with the admin PIN; everyone else gets the public view
+        if is_admin(request):
+            return full_state(history, include_hidden=all)
+        return public_snapshot(full_state(history))
 
     @app.post("/api/admin/item", dependencies=[Depends(require_pin)])
     async def item(body: ItemIn):
@@ -399,7 +448,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     quotes: dict[str, dict] = {}
     pos_log: list[dict] = []
 
-    @app.post("/api/pos/quote", dependencies=[Depends(require_pin)])
+    @app.post("/api/pos/quote", dependencies=[Depends(require_till)])
     def pos_quote(body: QuoteIn):
         lines = []
         for l in body.lines:
@@ -419,7 +468,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         quotes[qid] = {"id": qid, "lines": lines, "total": total, "created": now, "status": "open"}
         return quotes[qid]
 
-    @app.post("/api/pos/complete", dependencies=[Depends(require_pin)])
+    @app.post("/api/pos/complete", dependencies=[Depends(require_till)])
     def pos_complete(body: CompleteIn):
         q = quotes.get(body.quote_id)
         if not q:
@@ -433,20 +482,20 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         ref = body.zettle_reference or q["id"]
         for l in q["lines"]:
             market.record_sale(l["drink_id"], l["qty"], unit_price=l["price"], source=body.method, ref=ref)
-        q.update(status="completed", method=body.method, completed=time.time(), details=body.details[:1500])
+        q.update(status="completed", method=body.method, completed=time.time())   # no card details kept
         pos_log.insert(0, {"t": q["completed"], "id": q["id"], "method": body.method, "total": q["total"],
                            "items": ", ".join(f'{l["qty"]}x {l["name"]}' for l in q["lines"])})
         del pos_log[50:]
         return {"ok": True, "quote": q}
 
-    @app.post("/api/pos/cancel", dependencies=[Depends(require_pin)])
+    @app.post("/api/pos/cancel", dependencies=[Depends(require_till)])
     def pos_cancel(body: CancelIn):
         q = quotes.get(body.quote_id)
         if q and q["status"] == "open":
             q.update(status="cancelled", reason=body.reason[:200])
         return {"ok": True}
 
-    @app.get("/api/pos/recent", dependencies=[Depends(require_pin)])
+    @app.get("/api/pos/recent", dependencies=[Depends(require_till)])
     def pos_recent():
         return {"payments": pos_log[:15]}
 
@@ -584,6 +633,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     # Separate server on public_port: read-only, safe to expose through Pinggy.
     public = FastAPI(title="BOSS Beurs Borrel (public)", docs_url=None, redoc_url=None, openapi_url=None)
     public.mount("/static", StaticFiles(directory=STATIC), name="static")
+    add_security_headers(public)
 
     @public.get("/")
     def p_index():

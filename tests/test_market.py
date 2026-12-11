@@ -36,7 +36,8 @@ def make(cfg, **market):
 
 def test_example_config_is_valid(cfg):
     assert cfg.mode == "demo"
-    assert cfg.warnings == []
+    # only the reminders to set proper PINs (the example ships with 1234)
+    assert all("PIN" in w for w in cfg.warnings)
 
 
 def test_bad_config(tmp_path):

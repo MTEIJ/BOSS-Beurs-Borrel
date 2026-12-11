@@ -97,6 +97,7 @@ class ServerConfig:
     port: int = 8000
     public_port: int = 8001
     admin_pin: str = "1234"
+    till_pin: str = ""        # PIN for the tablet till only (no admin rights); empty = admin PIN
 
 
 TUNNEL_PROVIDERS = ("none", "cloudflare", "wormhole", "pinggy", "tailscale")
@@ -186,6 +187,13 @@ def validate(cfg: Config) -> None:
     if cfg.tunnel.provider == "cloudflare" and has_cf_token \
             and not cfg.tunnel.cloudflare_hostname:
         cfg.warnings.append("Cloudflare token found but tunnel.cloudflare_hostname is empty - set it (e.g. beurs.yourdomain.nl) so the link and QR code can be shown.")
+    weak = {"", "0000", "1111", "1234", "4321", "0123", "123456", "000000"}
+    if str(cfg.server.admin_pin) in weak or len(str(cfg.server.admin_pin)) < 6:
+        cfg.warnings.append("Admin PIN is short or easy to guess - use at least 6 digits (server.admin_pin in config.yaml).")
+    if not cfg.server.till_pin:
+        cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set server.till_pin so the tablet can't change prices.")
+    elif str(cfg.server.till_pin) == str(cfg.server.admin_pin):
+        cfg.warnings.append("server.till_pin is the same as the admin PIN - make them different.")
     if cfg.server.port == cfg.server.public_port:
         raise ConfigError("server.port and server.public_port must differ")
     if cfg.market.price_step <= 0:

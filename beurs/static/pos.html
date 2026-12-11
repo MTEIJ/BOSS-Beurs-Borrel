@@ -117,6 +117,7 @@
   <div id="ovAsk" hidden style="display:none;gap:10px;justify-content:center;margin-top:18px"><button class="big card" id="askYes"></button><button class="big cash" id="askNo">Cancel</button></div></div></div>
 
 <script>
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
 const eur = (x) => "€" + (+x).toFixed(2).replace(".", ",");
 const cents = (c) => eur(c / 100);
@@ -148,7 +149,7 @@ function renderTabs() {
   const list = ["All", ...cats()]; if (!list.includes(tab)) tab = "All";
   const key = list.join("|") + tab;
   if ($("tabs").dataset.key === key) return; $("tabs").dataset.key = key;
-  $("tabs").innerHTML = list.map(c => `<button class="tab ${c === tab ? "on" : ""}" data-tab="${c.replace(/"/g, "&quot;")}">${c}</button>`).join("");
+  $("tabs").innerHTML = list.map(c => `<button class="tab ${c === tab ? "on" : ""}" data-tab="${esc(c)}">${esc(c)}</button>`).join("");
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) { tab = b.dataset.tab; renderTabs(); render(); } });
 function renderGrid() {
@@ -157,8 +158,8 @@ function renderGrid() {
   if (key !== gridKey) {
     gridKey = key;
     $("grid").innerHTML = list.map(d => `<button class="tile" data-id="${d.id}">
-      ${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph">${d.symbol.slice(0, 2)}</span>`}
-      <span class="nm">${d.name}</span><span class="pr"><span data-p></span><span class="tr" data-t></span></span>
+      ${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph">${esc(d.symbol.slice(0, 2))}</span>`}
+      <span class="nm">${esc(d.name)}</span><span class="pr"><span data-p></span><span class="tr" data-t></span></span>
       <span class="cnt" data-c></span>${d.fixed === 0 ? '<span class="free">FREE</span>' : ""}</button>`).join("");
   }
   list.forEach(d => {
@@ -181,7 +182,7 @@ function renderCart() {
   const total = lines.reduce((a, l) => a + Math.round(l.d.price * 100) * l.qty, 0);
   $("total").textContent = cents(total);
   $("cnt").textContent = lines.length ? `${lines.reduce((a, l) => a + l.qty, 0)} items` : "";
-  $("lines").innerHTML = lines.length ? lines.map(l => `<div class="line"><div><div class="n">${l.d.name}</div><div class="u">${eur(l.d.price)} each</div></div>
+  $("lines").innerHTML = lines.length ? lines.map(l => `<div class="line"><div><div class="n">${esc(l.d.name)}</div><div class="u">${eur(l.d.price)} each</div></div>
       <div class="qty"><button data-q="-1" data-id="${l.d.id}">−</button><b>${l.qty}</b><button data-q="1" data-id="${l.d.id}">+</button></div>
       <div class="lt">${eur(l.d.price * l.qty)}</div></div>`).join("") : `<div class="empty">Tap a drink to add it</div>`;
   $("payCard").disabled = !lines.length || busy || !APP; $("payCash").disabled = !lines.length || busy;
@@ -240,7 +241,7 @@ window.kassaResult = async (r) => {
   const q = current; current = null;
   if (!q || r.reference !== q.id) { busy = false; render(); return; }
   if (r.status === "completed") {
-    const body = { quote_id: q.id, method: "card", amount: r.amount, zettle_reference: r.zettleReference || q.id, details: r.details || "" };
+    const body = { quote_id: q.id, method: "card", amount: r.amount, zettle_reference: r.zettleReference || q.id };
     overlay("✅", "Paid - booking…", cents(q.total));
     if (await bookWithRetry(body)) done(q, "card");
     else { busy = false; render(); overlay("⚠️", "Paid, but not booked yet", cents(q.total), "The laptop could not be reached. It will be booked automatically when the connection is back. Do NOT charge again.", true); }
@@ -291,7 +292,7 @@ function alertBox(t) { overlay("ℹ️", t, "", "", true); }
 async function recent() {
   try {
     const r = await (await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } })).json();
-    $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "💳" : "💶"} ${p.items}</span><b class="num">${cents(p.total)}</b></div>`).join("");
+    $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "💳" : "💶"} ${esc(p.items)}</span><b class="num">${cents(p.total)}</b></div>`).join("");
   } catch (e) {}
 }
 

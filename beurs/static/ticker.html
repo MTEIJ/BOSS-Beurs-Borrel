@@ -77,7 +77,8 @@
   .qr { display: none; } .qr.show { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .55em 1em; padding: .8em 1em .6em;
        background: linear-gradient(135deg, rgba(123,31,45,.55), var(--panel) 70%); border-color: rgba(243,201,105,.25); }
   .qr img { width: 7.2em; height: 7.2em; background: #fff; padding: .4em; border-radius: 10px; box-shadow: 0 0 0 3px rgba(243,201,105,.35); }
-  .qr .big { font-weight: 800; font-size: 1.2em; line-height: 1.15; }
+  .qr .big { font-weight: 800; font-size: 1.2em; line-height: 1.2; text-wrap: balance; }
+  .qr .how { text-wrap: balance; }
   .qr .how { color: var(--muted); font-size: .85em; margin-top: .6em; }
   .qr .url { grid-column: 1 / -1; text-align: center; color: var(--gold); font-weight: 800; font-family: var(--mono); font-size: 1.05em;
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: .45em; border-top: 1px solid rgba(243,201,105,.25); }
@@ -198,7 +199,7 @@
         <section class="panel mv"><div class="ptitle"><span>▲ Top gainers</span></div><ul id="mvUp"></ul></section>
         <section class="panel mv"><div class="ptitle"><span>▼ Best deals</span></div><ul id="mvDown"></ul></section>
         <section class="panel mv"><div class="ptitle"><span>Most traded</span></div><ul id="mvVol"></ul></section>
-        <section class="panel qr" id="qr"><img id="qrimg" alt="QR code"><div class="qt"><div class="big">📱 Live on<br>your phone</div><div class="how">Scan the code<br>or go to:</div></div><div class="url" id="qrurl"></div></section>
+        <section class="panel qr" id="qr"><img id="qrimg" alt="QR code"><div class="qt"><div class="big">Live on your phone</div><div class="how">Scan the code or go to:</div></div><div class="url" id="qrurl"></div></section>
       </div>
     </div>
 
@@ -223,6 +224,7 @@
 </div>
 
 <script>
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
 const eur = (x) => (+x).toFixed(2).replace(".", ",");
 const pct = (x) => `${x > 0 ? "+" : ""}${x.toFixed(2).replace(".", ",")}%`;
@@ -350,13 +352,13 @@ function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcT
 
 /* ---------- board: scrolls continuously when there are more items than fit ---------- */
 function thumb(d, cls = "th") {
-  return d.image ? `<img class="${cls}" src="${d.image}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ph',textContent:'${d.symbol.slice(0, 2)}'}))">`
-                 : `<span class="${cls} ph">${d.symbol.slice(0, 2)}</span>`;
+  return d.image ? `<img class="${cls}" src="${d.image}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ph',textContent:'${esc(d.symbol.slice(0, 2))}'}))">`
+                 : `<span class="${cls} ph">${esc(d.symbol.slice(0, 2))}</span>`;
 }
 let scrollY = 0, scrollH = 0, scrolling = false, lastFrame = 0;
 const SCROLL_PX_PER_S = 26;
 function rowHtml(d, i) {
-  return `<div class="row${i % 2 ? " alt" : ""}" data-row="${d.id}"><span class="s">${d.symbol}</span><span class="n">${thumb(d)}<span>${d.name}</span></span>
+  return `<div class="row${i % 2 ? " alt" : ""}" data-row="${d.id}"><span class="s">${esc(d.symbol)}</span><span class="n">${thumb(d)}<span>${esc(d.name)}</span></span>
     <span class="r p num" data-p="${d.id}"></span><span class="r"><span class="badge num" data-c="${d.id}"></span></span>
     <span class="spark"><canvas data-s="${d.id}"></canvas></span><span class="r vv num" data-v="${d.id}"></span></div>`;
 }
@@ -374,7 +376,6 @@ function buildBoard() {
   rows.style.setProperty("--rh", fits && !small() ? Math.min(4.2 * fs, (avail - nGroups * headH) / n) + "px" : "3.5em");
   rows.classList.toggle("onegroup", nGroups <= 1);
   const groups = sectors();
-  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   const one = groups.map(g => `<div class="grp" data-g="${esc(g.cat)}"><span class="gn">${esc(g.cat)}</span><span class="gs num" data-gs="${esc(g.cat)}"></span></div>` +
                               g.items.map(rowHtml).join("")).join("");
   inner.innerHTML = fits ? one : one + one;      // two copies = seamless loop
@@ -435,7 +436,7 @@ function badge(d, decimals = 1) {
   return { cls: "badge num " + cls(ch), text: `${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(decimals).replace(".", ",")}%` };
 }
 function li(d) { const bd = badge(d);
-  return `<li class="m3"><span class="s">${d.symbol}</span><span class="v num">${eur(d.price)}</span><span class="${bd.cls}">${bd.text}</span></li>`; }
+  return `<li class="m3"><span class="s">${esc(d.symbol)}</span><span class="v num">${eur(d.price)}</span><span class="${bd.cls}">${bd.text}</span></li>`; }
 function renderMovers() {
   const ch = d => (d.price - d.base) / d.base * 100;
   const by = S.drinks.slice().sort((a, b) => ch(b) - ch(a));
@@ -444,7 +445,7 @@ function renderMovers() {
   $("mvDown").innerHTML = down.length ? down.map(li).join("") : `<li class="empty">No discounts right now</li>`;
   const vol = S.drinks.filter(d => d.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 4), max = Math.max(1, vol[0] ? vol[0].sold : 1);
   if (!vol.length) { $("mvVol").innerHTML = `<li class="empty">No trades yet</li>`; return; }
-  $("mvVol").innerHTML = vol.map(d => `<li><span class="s">${d.symbol}</span><span class="n">${d.name}<div class="vol" style="width:${100 * d.sold / max}%"></div></span><span class="v num">${d.sold.toFixed(0)}</span></li>`).join("");
+  $("mvVol").innerHTML = vol.map(d => `<li><span class="s">${esc(d.symbol)}</span><span class="n">${esc(d.name)}<div class="vol" style="width:${100 * d.sold / max}%"></div></span><span class="v num">${d.sold.toFixed(0)}</span></li>`).join("");
 }
 function renderHeader() {
   const ix = S.index;
@@ -459,9 +460,9 @@ function renderHeader() {
 }
 function renderTape() {
   const items = S.drinks.map(d => { const ch = (d.price - d.base) / d.base * 100;
-    if (d.fixed != null) return `<span class="it"><b>${d.symbol}</b><span class="num">${eur(d.price)}</span> <span style="color:var(--gold)">${d.fixed === 0 ? "★ FREE" : "■ FIXED"}</span></span>`;
-    return `<span class="it"><b>${d.symbol}</b><span class="num">${eur(d.price)}</span> <span class="${cls(ch)} num">${arrow(ch)} ${pct(ch)}</span></span>`; }).join("");
-  const ev = (S.events || []).filter(e => e.kind !== "sale").slice(0, 2).map(e => `<span class="it">📣 ${e.text}</span>`).join("");
+    if (d.fixed != null) return `<span class="it"><b>${esc(d.symbol)}</b><span class="num">${eur(d.price)}</span> <span style="color:var(--gold)">${d.fixed === 0 ? "★ FREE" : "■ FIXED"}</span></span>`;
+    return `<span class="it"><b>${esc(d.symbol)}</b><span class="num">${eur(d.price)}</span> <span class="${cls(ch)} num">${arrow(ch)} ${pct(ch)}</span></span>`; }).join("");
+  const ev = (S.events || []).filter(e => e.kind !== "sale").slice(0, 2).map(e => `<span class="it">📣 ${esc(e.text)}</span>`).join("");
   const html = `<span class="it"><b>INDEX</b><span class="num">${S.index.value.toFixed(1)}</span></span>` + items + ev;
   const t = $("tape");
   if (t.dataset.html !== html) { t.dataset.html = html; t.innerHTML = html + html; t.style.setProperty("--dur", Math.max(30, S.drinks.length * 5) + "s"); }
@@ -520,7 +521,7 @@ function render() {
   $("crash").classList.toggle("show", !!S.crash);
   if (S.crash) {
     $("crashLeft").textContent = (S.crash_depth ? `Everything −${Math.round(S.crash_depth * 100)}%` : "Everything at rock bottom") + ` for ${fmtTime(S.crash_left)}`;
-    $("crashList").innerHTML = S.drinks.map(d => `<span>${d.name} <b class="num">€${eur(d.price)}</b></span>`).join("");
+    $("crashList").innerHTML = S.drinks.map(d => `<span>${esc(d.name)} <b class="num">€${eur(d.price)}</b></span>`).join("");
     if (!wasCrash) siren();
   }
   wasCrash = !!S.crash;

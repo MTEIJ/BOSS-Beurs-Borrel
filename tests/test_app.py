@@ -50,13 +50,13 @@ def test_hide_items_is_saved_and_keeps_normal_price(tmp_path):
     cfg, fake, main, public = make("zettle-write", tmp_path)
     pin = {"X-Admin-Pin": "1234"}
     with TestClient(main) as c:
-        items = c.get("/api/state?all=true").json()["drinks"]
+        items = c.get("/api/state?all=true", headers={"X-Admin-Pin": "1234"}).json()["drinks"]
         wijn = next(d for d in items if d["name"] == "Wijn Rood")
         c.post("/api/admin/start", headers=pin)
         assert c.post("/api/admin/visibility", headers=pin, json={"drink_id": wijn["id"], "visible": False}).json()["ok"]
         names = [d["name"] for d in c.get("/api/state").json()["drinks"]]
         assert "Wijn Rood" not in names
-        assert "Wijn Rood" in [d["name"] for d in c.get("/api/state?all=true").json()["drinks"]]
+        assert "Wijn Rood" in [d["name"] for d in c.get("/api/state?all=true", headers={"X-Admin-Pin": "1234"}).json()["drinks"]]
         assert "Wijn Rood" not in [d["name"] for d in TestClient(public).get("/api/state").json()["drinks"]]
         c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
         assert fake.price("p2", 0) == 250                  # hidden: never discounted, not even in a crash
@@ -72,7 +72,7 @@ def test_free_keg_and_typed_limits(tmp_path):
     cfg, fake, main, public = make("zettle-write", tmp_path)
     pin = {"X-Admin-Pin": "1234"}
     with TestClient(main) as c:
-        items = {d["name"]: d for d in c.get("/api/state?all=true").json()["drinks"]}
+        items = {d["name"]: d for d in c.get("/api/state?all=true", headers={"X-Admin-Pin": "1234"}).json()["drinks"]}
         bier, fris = items["Bier"]["id"], items["Fris"]["id"]
         c.post("/api/admin/start", headers=pin)
         # free keg: price 0, pushed to Zettle, kept during a crash
@@ -95,7 +95,7 @@ def test_free_keg_and_typed_limits(tmp_path):
     assert fake.price("p1") == 150     # restored after the free keg
     cfg2, fake2, main2, _ = make("zettle-read", tmp_path)
     with TestClient(main2) as c:
-        fris2 = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Fris"]
+        fris2 = {d["name"]: d for d in c.get("/api/state", headers={"X-Admin-Pin": "1234"}).json()["drinks"]}["Fris"]
         assert (fris2["floor"], fris2["ceiling"], fris2["cost"]) == (0.9, 1.2, 0.4)
 
 
@@ -103,7 +103,7 @@ def test_categories_from_zettle_and_own_groups(tmp_path):
     cfg, fake, main, public = make("zettle-read", tmp_path)
     pin = {"X-Admin-Pin": "1234"}
     with TestClient(main) as c:
-        items = {d["name"]: d for d in c.get("/api/state?all=true").json()["drinks"]}
+        items = {d["name"]: d for d in c.get("/api/state?all=true", headers={"X-Admin-Pin": "1234"}).json()["drinks"]}
         assert items["Fris"]["category"] == "Bar"                       # from Zettle
         bier = items["Bier"]["id"]
         assert c.post("/api/admin/item", headers=pin, json={"drink_id": bier, "category": "Tap"}).json()["ok"]
@@ -144,7 +144,8 @@ def test_till_quote_card_cash_and_cancel(tmp_path):
         assert {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Fris"]["sold"] == 4
         recent = c.get("/api/pos/recent", headers=pin).json()["payments"]
         assert [p["method"] for p in recent] == ["cash", "card"]
-        csv = c.get("/api/admin/export/sales.csv?pin=1234").text
+        assert c.get("/api/admin/export/sales.csv?pin=1234").status_code == 401   # PIN never in the URL
+        csv = c.get("/api/admin/export/sales.csv", headers=pin).text
         assert ";card;" + q["id"] in csv and ";cash;" in csv
         # hidden items can't be sold through the till
         c.post("/api/admin/visibility", headers=pin, json={"drink_id": fris, "visible": False})

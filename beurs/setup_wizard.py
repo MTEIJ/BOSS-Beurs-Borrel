@@ -45,8 +45,14 @@ def run_wizard(config_path: Path) -> None:
    You can change everything later in config.yaml.
 {LINE}
 """)
-    pin = _ask("Admin PIN for the control panel", f"{random.randint(0, 9999):04d}")
+    rnd = random.SystemRandom()
+    pin = _ask("Admin PIN for the control panel (at least 6 digits)", f"{rnd.randint(0, 999999):06d}")
     text = _set(text, "admin_pin", _q(pin))
+    till = _ask("Till PIN for the bar tablet (can only sell, not change prices)", f"{rnd.randint(0, 999999):06d}")
+    if till == pin:
+        till = f"{rnd.randint(0, 999999):06d}"
+        print(f"  Till PIN must differ from the admin PIN - using {till}")
+    text = _set(text, "till_pin", _q(till))
 
     print("\n  ZETTLE - paste your Zettle API key, or press Enter for demo mode (fake sales).")
     print("  (my.zettle.com -> Apps -> API keys; scopes READ:PURCHASE + READ:PRODUCT,")
@@ -75,4 +81,4 @@ def run_wizard(config_path: Path) -> None:
     text = _set(text, "provider", "cloudflare")
 
     config_path.write_text(text, encoding="utf-8")
-    print(f"\n  Saved {config_path.name}. Admin PIN: {pin}\n{LINE}\n")
+    print(f"\n  Saved {config_path.name}. Admin PIN: {pin}   Till PIN: {till}\n{LINE}\n")

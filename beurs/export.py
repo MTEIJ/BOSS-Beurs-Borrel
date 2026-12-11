@@ -9,6 +9,12 @@ from pathlib import Path
 from .market import Market
 
 
+def _t(text) -> str:
+    """Text cell: stop Excel from running it as a formula (CSV injection)."""
+    text = str(text or "")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def _n(x: float) -> str:
     return f"{x:.2f}".replace(".", ",")
 
@@ -26,9 +32,9 @@ def sales_csv(m: Market) -> str:
     for s in m.sales:
         qty = s["qty"]
         rows.append([
-            datetime.fromtimestamp(s["t"]).strftime("%Y-%m-%d %H:%M:%S"), s["symbol"], s["name"], f"{qty:g}",
+            datetime.fromtimestamp(s["t"]).strftime("%Y-%m-%d %H:%M:%S"), _t(s["symbol"]), _t(s["name"]), f"{qty:g}",
             _n(s["price"]), _n(s["original"]), _n(qty * (s["price"] - s["original"])),
-            _n(qty * s["cost"]), _n(qty * (s["price"] - s["cost"])), "yes" if s["crash"] else "no", s["source"], s.get("ref", ""),
+            _n(qty * s["cost"]), _n(qty * (s["price"] - s["cost"])), "yes" if s["crash"] else "no", _t(s["source"]), _t(s.get("ref", "")),
         ])
     return _csv(rows)
 
@@ -40,7 +46,7 @@ def summary_csv(m: Market) -> str:
         if not s.sold:
             continue
         diff = s.revenue - s.normal_revenue
-        rows.append([s.symbol, s.cfg.name, f"{s.sold:g}", _n(s.revenue), _n(s.normal_revenue), _n(diff),
+        rows.append([_t(s.symbol), _t(s.cfg.name), f"{s.sold:g}", _n(s.revenue), _n(s.normal_revenue), _n(diff),
                      _n(diff / s.normal_revenue * 100) if s.normal_revenue else "0,00",
                      _n(s.cost_total), _n(s.revenue - s.cost_total), _n(s.crash_discount),
                      _n(s.cfg.base), _n(s.low), _n(s.high)])
