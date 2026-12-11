@@ -3,20 +3,22 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import io
 import logging
 import time
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
-import io
-
+import httpx
 import qrcode
 import qrcode.image.svg
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import Config
+from .export import sales_csv, save_exports, summary_csv
 from .market import Market
 from .sync import DemoSimulator, ZettleBridge
 from .tunnel import make_tunnel
@@ -33,6 +35,7 @@ class SaleIn(BaseModel):
 
 class CrashIn(BaseModel):
     seconds: float | None = None
+    depth: float | None = None     # 0.15 = -15%; 1 = all the way to the floor
 
 
 class ToggleIn(BaseModel):
@@ -116,6 +119,10 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             yield
         finally:
             task.cancel()
+            try:
+                save_exports(market, exports_dir)   # never lose the evening's numbers
+            except Exception:
+                pass
             if state["tunnel"]:
                 await state["tunnel"].stop()
             bridge = state["bridge"]
@@ -132,9 +139,32 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     app.state.market = market
     app.state.runtime = state
 
-    def require_pin(x_admin_pin: str = Header(default="")):
-        if x_admin_pin != str(cfg.server.admin_pin):
+    def require_pin(x_admin_pin: str = Header(default=""), pin: str = ""):
+        if (x_admin_pin or pin) != str(cfg.server.admin_pin):
             raise HTTPException(401, "Wrong PIN")
+
+    exports_dir = cfg.base_dir / "exports"
+    image_dir = cfg.base_dir / "cache" / "images"
+    image_http = httpx.AsyncClient(timeout=10, follow_redirects=True)
+
+    async def product_image(item_id: str):
+        """Product photo from Zettle, downloaded once and then served from the local cache."""
+        s = market.drinks.get(item_id)
+        url = s.cfg.image if s else ""
+        if not url or not httpx.URL(url).host.endswith(("izettle.com", "zettle.com")):
+            raise HTTPException(404, "No image")
+        path = image_dir / (hashlib.sha1(url.encode()).hexdigest() + ".img")
+        if not path.exists():
+            try:
+                r = await image_http.get(url)
+                r.raise_for_status()
+            except Exception:
+                raise HTTPException(404, "Image not available")
+            image_dir.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(r.content)
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+    app.add_api_route("/img/{item_id}", product_image, methods=["GET"])
 
     def status():
         src = state["bridge"] or state["sim"]
@@ -190,8 +220,23 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             await push_current()
         return {"ok": True}
 
+    @app.get("/api/admin/export/{kind}.csv", dependencies=[Depends(require_pin)])
+    def export(kind: str):
+        if kind not in ("sales", "summary"):
+            raise HTTPException(404)
+        text = sales_csv(market) if kind == "sales" else summary_csv(market)
+        name = f"beurs-{time.strftime('%Y%m%d-%H%M')}-{kind}.csv"
+        return Response(text, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.post("/api/admin/stop", dependencies=[Depends(require_pin)])
     async def stop():
+        try:
+            saved = save_exports(market, exports_dir)
+            if saved:
+                log.warning("Saved %s", ", ".join(p.name for p in saved))
+        except Exception as e:
+            log.error("Could not save the CSV exports: %s", e)
         market.stop()
         bridge = state["bridge"]
         if bridge and bridge.write:
@@ -205,7 +250,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @app.post("/api/admin/crash", dependencies=[Depends(require_pin)])
     async def crash(body: CrashIn):
-        market.crash(body.seconds)
+        depth = -1 if body.depth is None else (None if body.depth >= 1 else body.depth)
+        market.crash(body.seconds, depth)
         await push_current()
         return {"ok": True}
 
@@ -249,6 +295,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         public.add_api_route(f"/{page}", (lambda p=page: FileResponse(STATIC / f"{p}.html")), methods=["GET"])
 
     public.add_api_route("/qr.svg", qr_svg, methods=["GET"])
+    public.add_api_route("/img/{item_id}", product_image, methods=["GET"])
 
     @public.get("/api/state")
     def p_state(history: bool = True):

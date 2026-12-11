@@ -15,7 +15,8 @@
   .info.crash { background: var(--down); color: #fff; font-weight: 700; font-size: .9em; }
   ul { list-style: none; margin: 0; padding: 0 .8em; }
   li { display: flex; justify-content: space-between; align-items: baseline; padding: .45em 0; border-bottom: 1px solid var(--line); }
-  li .n { font-weight: 700; } li .p { font-size: 1.5em; font-weight: 800; }
+  li .n { font-weight: 700; display: flex; align-items: center; gap: .5em; }
+  li .n img, li .n .ph { width: 1.6em; height: 1.6em; border-radius: 6px; object-fit: cover; background: #2a161b; } li .p { font-size: 1.5em; font-weight: 800; }
   li .t { font-size: .6em; margin-left: .4em; }
   .warn { margin: .6em .8em; padding: .5em .7em; border-radius: 8px; background: rgba(215,38,61,.25); border: 1px solid var(--down); font-size: .65em; display: none; }
 </style>
@@ -38,7 +39,7 @@ async function tick() {
     s.next_round_in != null ? `<span>Prices valid for</span><span class="num">${fmtTime(s.next_round_in)}</span>` :
     s.running ? "<span>Live prices</span>" : "<span>Market closed - normal prices</span>";
   $("warn").style.display = s.sync && s.sync.ok === false && s.mode !== "demo" ? "block" : "none";
-  $("list").innerHTML = s.drinks.map(d => `<li><span class="n">${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`).join("");
+  $("list").innerHTML = s.drinks.map(d => `<li><span class="n">${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph"></span>`}${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`).join("");
 }
 tick(); setInterval(tick, 1000);
 </script>

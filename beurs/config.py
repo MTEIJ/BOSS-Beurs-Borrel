@@ -25,15 +25,18 @@ class DrinkConfig:
     zettle_name: str = ""
     cost: float = 0.0
     symbol: str = ""
+    image: str = ""                # product photo URL (from Zettle)
 
 
 @dataclass
 class CrashConfig:
-    duration_seconds: int = 150
+    duration_seconds: int = 90
+    depth: float | None = 0.15     # crash price = original price - 15% (never below the floor); None = floor
     auto: bool = True
     min_minutes_between: float = 25
     max_minutes_between: float = 50
-    after_crash: float = 0.5
+    restore_previous: bool = True  # after the crash, go back to the prices from before the crash
+    after_crash: float = 0.5       # only if restore_previous is false: restart between floor (0) and base (1)
 
 
 @dataclass
@@ -69,7 +72,7 @@ class MarketConfig:
     round_seconds: int = 120
     price_step: float = 0.05
     decay_minutes: float = 8
-    noise: float = 0.01
+    noise: float = 0.0        # random change of the pay price per round (0 = only demand moves prices)
     jitter: float = 0.02      # live "indicative" price wiggle per minute (share of price)
     cross_effect: float = 1.0
     crash: CrashConfig = field(default_factory=CrashConfig)
@@ -187,6 +190,8 @@ def validate(cfg: Config) -> None:
     if cfg.market.price_step <= 0:
         raise ConfigError("market.price_step must be > 0")
     c = cfg.market.crash
+    if c.depth is not None and not (0 < c.depth < 1):
+        raise ConfigError("crash.depth must be between 0 and 1 (e.g. 0.15), or null for the floor")
     if c.min_minutes_between > c.max_minutes_between:
         raise ConfigError("crash.min_minutes_between must be <= max_minutes_between")
     if cfg.mode == "demo" and not cfg.drinks:

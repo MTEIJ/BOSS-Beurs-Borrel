@@ -117,7 +117,13 @@ class ZettleBridge:
             if _norm(pname) in excluded:
                 continue
             variants = p.get("variants") or []
+            pres = p.get("presentation") or {}
+            image = pres.get("imageUrl") or ""
+            keys = p.get("imageLookupKeys") or []
+            if not image and keys:
+                image = f"https://image.izettle.com/productimage/L/{keys[0]}"
             for v in variants:
+                vimg = ((v.get("presentation") or {}).get("imageUrl")) or image
                 vname = (v.get("name") or "").strip()
                 name = pname if len(variants) == 1 or not vname else f"{pname} {vname}"
                 o = overrides.get(_norm(name)) or overrides.get(_norm(pname))
@@ -143,7 +149,7 @@ class ZettleBridge:
                 did = v["uuid"]
                 items.append(DrinkConfig(
                     id=did, name=(o.name if o and o.name else name), base=base, floor=floor, ceiling=ceiling,
-                    step=step, zettle_name=name, cost=cost, symbol=(o.symbol if o else ""),
+                    step=step, zettle_name=name, cost=cost, symbol=(o.symbol if o else ""), image=vimg,
                 ))
                 self.products[did] = {
                     "name": name,
@@ -214,7 +220,7 @@ class ZettleBridge:
                 except (TypeError, ValueError):
                     qty = 1.0
                 unit = line.get("unitPrice")
-                self.market.record_sale(did, qty, unit / 100 if isinstance(unit, (int, float)) else None)
+                self.market.record_sale(did, qty, unit / 100 if isinstance(unit, (int, float)) else None, source="zettle")
                 n += 1
         self.status.last_poll = time.time()
         return n

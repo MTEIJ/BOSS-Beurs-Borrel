@@ -3,7 +3,9 @@
 Each drink has an internal "live" price that moves continuously:
   * every unit sold pushes it up by `step`, and nudges the other drinks down a little
   * when nobody buys, it drifts back to the base price (exponential decay)
-  * a bit of random noise keeps the screen alive
+  * nothing else: the price you pay only moves because of sales, decay and crashes
+  * the chart line ("indicative") adds a small visual wiggle so the screen looks alive;
+    that wiggle never ends up in the price you pay
 
 The price customers pay ("shown") is the live price rounded to `price_step`,
 fixed for a round of `round_seconds` so the TV and the till always agree.
@@ -54,6 +56,7 @@ class DrinkState:
     previous: float
     sold: float = 0.0
     revenue: float = 0.0
+    wiggle: float = 0.0             # visual only (chart line), never in the pay price
     normal_revenue: float = 0.0     # same units at the original price
     cost_total: float = 0.0
     crash_discount: float = 0.0     # given away during crashes vs original price
@@ -88,6 +91,9 @@ class Market:
         self.last_pnl_sample = 0.0
         self.guard_tripped = False
         self.guard_override = False
+        self.pre_crash: dict[str, float] = {}
+        self.crash_depth: float | None = None
+        self.sales: list[dict] = []     # every sale, for the CSV export
 
     def set_drinks(self, drinks: list[DrinkConfig]) -> None:
         """(Re)load the items, e.g. from the Zettle product library. Only while closed."""
@@ -103,7 +109,7 @@ class Market:
     # ------------------------------------------------------------------ helpers
     def _round(self, d: DrinkConfig, x: float) -> float:
         step = self.m.price_step
-        x = round(round(x / step) * step, 2)
+        x = round(math.floor(x / step + 0.5 + 1e-9) * step, 2)   # half up, immune to float noise
         return round(min(max(x, d.floor), d.ceiling), 2)
 
     def _clamp(self, d: DrinkConfig, x: float) -> float:
@@ -146,8 +152,17 @@ class Market:
             return
         self.last_sample = now
         for s in self.drinks.values():
-            s.ticks.append((now, s.shown if self.in_crash else s.live))
-        self.index_ticks.append((now, self._index("shown") if self.in_crash else self._index("live")))
+            s.ticks.append((now, s.shown if self.in_crash else self.indicative(s)))
+        self.index_ticks.append((now, self._index("shown") if self.in_crash else self._index_indicative()))
+
+    def indicative(self, s: DrinkState) -> float:
+        """Where the price is heading (pay price follows it at the next round) + visual wiggle."""
+        return self._clamp(s.cfg, s.live + s.wiggle)
+
+    def _index_indicative(self) -> float:
+        if not self.drinks:
+            return 1000.0
+        return 1000 * sum(self.indicative(s) / s.cfg.base for s in self.drinks.values()) / len(self.drinks)
 
     @property
     def in_crash(self) -> bool:
@@ -189,22 +204,37 @@ class Market:
         if not on:
             self.next_auto_crash = None
 
-    def crash(self, duration: float | None = None) -> None:
+    def crash_price(self, d: DrinkConfig, depth: float | None) -> float:
+        if depth is None:
+            return d.floor
+        return self._round(d, max(d.floor, d.base * (1 - depth)))
+
+    def crash(self, duration: float | None = None, depth: float | None = -1) -> None:
+        """depth: share below the original price (0.15 = -15%); None = floor; -1 = config default."""
         if not self.running:
             return
         now = self.clock()
         duration = duration or self.m.crash.duration_seconds
+        depth = self.m.crash.depth if depth == -1 else depth
+        if not self.in_crash:
+            self.pre_crash = {k: s.live for k, s in self.drinks.items()}
+        self.crash_depth = depth
         self.crash_until = now + duration
         self.next_auto_crash = None
-        self._set_shown(now, {k: s.cfg.floor for k, s in self.drinks.items()})
+        self._set_shown(now, {k: self.crash_price(s.cfg, depth) for k, s in self.drinks.items()})
         self._sample(now, force=True)
-        self._log("crash", "MARKET CRASH!", now)
+        label = f" -{depth * 100:.0f}%" if depth is not None else ""
+        self._log("crash", f"MARKET CRASH!{label}", now)
 
     def _end_crash(self, now: float) -> None:
         self.crash_until = None
         f = self.m.crash.after_crash
-        for s in self.drinks.values():
-            s.live = s.cfg.floor + f * (s.cfg.base - s.cfg.floor)
+        for k, s in self.drinks.items():
+            if self.m.crash.restore_previous and k in self.pre_crash:
+                s.live = self.pre_crash[k]
+            else:
+                s.live = s.cfg.floor + f * (s.cfg.base - s.cfg.floor)
+        self.pre_crash = {}
         self.round_started = now
         self._set_shown(now, {k: self._round(s.cfg, s.live) for k, s in self.drinks.items()})
         if self.auto_crash:
@@ -212,7 +242,7 @@ class Market:
         self._log("info", "Crash over - trading resumes", now)
 
     # ------------------------------------------------------------------ demand
-    def record_sale(self, drink_id: str, qty: float = 1, unit_price: float | None = None) -> None:
+    def record_sale(self, drink_id: str, qty: float = 1, unit_price: float | None = None, source: str = "manual") -> None:
         s = self.drinks[drink_id]
         price = s.shown if unit_price is None else unit_price
         s.sold += qty
@@ -221,9 +251,12 @@ class Market:
         s.cost_total += qty * s.cfg.cost
         if self.in_crash:
             s.crash_discount += qty * (s.cfg.base - price)
+        now = self.clock()
+        self.sales.append({"t": now, "id": drink_id, "symbol": s.symbol, "name": s.cfg.name, "qty": qty,
+                           "price": round(price, 2), "original": s.cfg.base, "cost": s.cfg.cost,
+                           "crash": self.in_crash, "source": source})
         if not self.running:
             return
-        now = self.clock()
         self._check_guard(now)
         if not self.in_crash:
             s.live = self._clamp(s.cfg, s.live + s.cfg.step * qty)
@@ -304,8 +337,8 @@ class Market:
         k = 1 - math.exp(-dt / tau)
         for s in self.drinks.values():
             s.live += (s.cfg.base - s.live) * k
-            if self.m.jitter and dt > 0:
-                s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, self.m.jitter * s.cfg.base) * math.sqrt(dt / 60))
+            if self.m.jitter and dt > 0:   # visual wiggle, pulled back to 0 within ~2 minutes
+                s.wiggle = s.wiggle * math.exp(-dt / 120) + self.rng.gauss(0, self.m.jitter * s.cfg.base) * math.sqrt(dt / 60)
         self._sample(now)
 
         rs = self.m.round_seconds
@@ -340,7 +373,8 @@ class Market:
                 "symbol": s.symbol,
                 "name": d.name,
                 "price": s.shown,
-                "indicative": round(s.live, 2),
+                "indicative": round(s.shown if self.in_crash else self.indicative(s), 2),
+                "image": f"/img/{did}" if d.image else None,
                 "high": s.high,
                 "low": s.low,
                 "previous": s.previous,
@@ -361,7 +395,7 @@ class Market:
             drinks.append(item)
         index = {
             "value": round(self._index("shown"), 1),
-            "indicative": round(self._index("live"), 1),
+            "indicative": round(self._index("shown") if self.in_crash else self._index_indicative(), 1),
             "change_pct": round(self._index("shown") / 10 - 100, 2),
         }
         if include_history:
@@ -373,6 +407,7 @@ class Market:
             "version": self.version,
             "crash": self.in_crash,
             "crash_left": max(0.0, self.crash_until - now) if self.in_crash else None,
+            "crash_depth": self.crash_depth if self.in_crash else None,
             "next_round_in": next_round,
             "round_seconds": rs,
             "auto_crash": self.auto_crash,

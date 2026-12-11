@@ -38,7 +38,7 @@ def test_write_mode_close_restores(tmp_path):
         pin = {"X-Admin-Pin": "1234"}
         c.post("/api/admin/start", headers=pin)
         c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
-        assert fake.price("p1") == 115            # crash: floor pushed to Zettle (1.50 - 25%)
+        assert fake.price("p1") == 130            # crash price pushed to Zettle (1.50 - 15% -> 1.30)
         r = c.post("/api/admin/stop", headers=pin).json()
         assert r["restored"] is True
         assert fake.price("p1") == 150 and fake.price("p2", 1) == 240

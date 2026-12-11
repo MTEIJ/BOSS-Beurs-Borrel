@@ -40,7 +40,12 @@
 
   /* featured chart */
   .feat { display: grid; grid-template-rows: auto 1fr auto; }
-  .feat .head { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: .9em 1.2em .3em; gap: 1em; }
+  .feat .head { display: grid; grid-template-columns: auto 1fr auto; align-items: end; padding: .9em 1.2em .3em; gap: 1.1em; }
+  .feat .pic { width: 5.6em; height: 5.6em; border-radius: 12px; object-fit: cover; background: #2a161b; box-shadow: 0 0 0 1px rgba(255,255,255,.1); display: grid; place-items: center;
+               font-family: var(--mono); font-weight: 800; color: var(--gold); font-size: 1.4em; }
+  .prog { display: flex; align-items: center; gap: .7em; font-family: var(--mono); }
+  .prog .pb { width: 8em; height: .3em; background: rgba(255,255,255,.1); border-radius: 9px; overflow: hidden; }
+  .prog .pb i { display: block; height: 100%; background: var(--gold); width: 0; }
   .feat .sym { font-family: var(--mono); color: var(--gold); font-weight: 800; font-size: 1.15em; letter-spacing: .08em; }
   .feat .nm { font-size: 2.1em; font-weight: 800; line-height: 1.1; }
   .feat .px { text-align: right; }
@@ -71,18 +76,27 @@
   .qr { display: none; } .qr.show { display: grid; grid-template-rows: auto 1fr; }
   .qr .in { display: flex; align-items: center; gap: .9em; padding: .6em 1em; color: var(--muted); font-size: .85em; }
   .qr img { flex: none; width: 7.4em; height: 7.4em; background: #fff; padding: .35em; border-radius: 8px; }
-  .qr .url { color: var(--text); font-weight: 700; margin-top: .5em; font-size: 1em; white-space: nowrap; }
+  .qr .url { color: var(--text); font-weight: 700; margin-top: .5em; font-size: .92em; overflow-wrap: anywhere; }
+  .mv .empty { color: var(--muted); padding: .8em 0; font-size: .95em; }
 
   /* board */
   .board { display: grid; grid-template-rows: auto auto 1fr; }
-  .row { display: grid; grid-template-columns: 4.8em 1fr 5.4em 7.2em 7.5em 3.4em; align-items: center; gap: .7em; padding: 0 1em; }
+  .row { display: grid; grid-template-columns: 4.6em 1fr 4.6em 6.2em 6.5em 2.8em; align-items: center; gap: .7em; padding: 0 1em; }
   .thead { color: var(--muted); font-size: .72em; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding-top: .55em; padding-bottom: .55em; border-bottom: 1px solid var(--line-2); }
   .thead .r, .rows .r { text-align: right; }
-  .rows { position: relative; min-height: 0; }
-  .rows .row { height: var(--rh, 3.4em); border-bottom: 1px solid var(--line); font-size: 1.08em; transition: background .6s; }
-  .rows .row:nth-child(even) { background: rgba(255,255,255,.015); }
+  .rows { position: relative; min-height: 0; overflow: hidden;
+          -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1.2em, #000 calc(100% - 1.6em), transparent 100%);
+                  mask-image: linear-gradient(180deg, transparent 0, #000 1.2em, #000 calc(100% - 1.6em), transparent 100%); }
+  .rows.still { -webkit-mask-image: none; mask-image: none; }
+  #rowsInner { will-change: transform; }
+  .rows .row { height: var(--rh, 3.5em); border-bottom: 1px solid var(--line); font-size: 1.08em; transition: background .6s; }
+  .rows .row.alt { background: rgba(255,255,255,.018); }
+  .rows .n { display: flex; align-items: center; gap: .65em; min-width: 0; }
+  .rows .n span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .th { flex: none; width: 2.3em; height: 2.3em; border-radius: 7px; object-fit: cover; background: #2a161b; display: inline-grid; place-items: center;
+        font-weight: 800; color: var(--gold); font-size: .85em; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+  .th.ph { font-family: var(--mono); }
   .rows .s { font-family: var(--mono); color: var(--gold); font-weight: 800; letter-spacing: .04em; }
-  .rows .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .rows .p { font-weight: 800; font-size: 1.15em; }
   .badge { display: inline-block; min-width: 6.4em; text-align: center; padding: .22em .4em; border-radius: 6px; font-weight: 800; font-size: .92em; }
   .badge.up { background: var(--up-bg); color: var(--up); } .badge.down { background: var(--down-bg); color: var(--down); }
@@ -131,7 +145,8 @@
     .board { order: -1; }
     .left { grid-template-rows: 27em auto; }
     .movers { grid-template-columns: 1fr !important; }
-    .row { grid-template-columns: 4em 1fr 4.6em 6.4em; }
+    .row { grid-template-columns: 3.8em 1fr 4.4em 5.8em; }
+    .feat .head { grid-template-columns: auto 1fr; } .feat .px { grid-column: 1 / -1; } .feat .pic { width: 3.6em; height: 3.6em; }
     .row .spark, .row .vv, .thead .spark, .thead .vv { display: none; }
     .rows .row { height: 2.9em; }
     #sound { display: none; }
@@ -160,13 +175,14 @@
       <section class="panel feat">
         <div>
           <div class="head">
+            <div id="fPic"></div>
             <div><div class="sym" id="fSym"></div><div class="nm" id="fName"></div></div>
             <div class="px"><div class="big num"><small>€</small><span id="fPrice"></span></div><div class="chg num" id="fChg"></div><div class="nxt num" id="fNext"></div></div>
           </div>
           <div class="stats num"><span>OPEN<b id="fOpen"></b></span><span>HIGH<b id="fHigh"></b></span><span>LOW<b id="fLow"></b></span><span>VOL<b id="fVol"></b></span><span>RANGE<b id="fRange"></b></span></div>
         </div>
         <canvas id="fChart"></canvas>
-        <div class="foot"><span>Line = indicative price (live) · white tag = price you pay now · it follows the line every price round</span><div class="dots" id="fDots"></div></div>
+        <div class="foot"><span>Line: where the price is heading · white tag: price you pay now</span><div class="prog"><span id="fCount"></span><div class="pb"><i id="fBar"></i></div></div></div>
       </section>
       <div class="movers" id="movers">
         <section class="panel mv"><div class="ptitle"><span>▲ Top gainers</span></div><ul id="mvUp"></ul></section>
@@ -179,7 +195,7 @@
     <section class="panel board">
       <div class="ptitle"><span>All shares</span><span class="page" id="page"></span></div>
       <div class="row thead"><span>Symbol</span><span>Name</span><span class="r">Price</span><span class="r">Chg</span><span class="spark">Trend</span><span class="r vv">Vol</span></div>
-      <div class="rows" id="rows"></div>
+      <div class="rows" id="rows"><div id="rowsInner"></div></div>
     </section>
   </main>
 
@@ -207,8 +223,8 @@ const COL = { up: "#2fd47a", down: "#ff4d5e", flat: "#cdb5bb" };
 const small = () => window.innerWidth <= 1000;
 
 let S = null, hist = {}, idxHist = [], lastShown = {}, lastVersion = -1, wasCrash = false, audio = null, qrUrl = undefined;
-let featIdx = 0, featOrder = [], featSince = 0, page = 0, pageSince = 0;
-const FEAT_SECONDS = 12, PAGE_SECONDS = 9;
+let featIdx = 0, featOrder = [], featSince = 0;
+const FEAT_SECONDS = 12;
 
 /* ---------- sound ---------- */
 $("sound").onclick = () => { try { audio = new (window.AudioContext || window.webkitAudioContext)(); $("sound").remove(); } catch (e) {} };
@@ -283,10 +299,10 @@ function featured(d) {
   const Y = p => padT + (1 - (p - lo) / (hi - lo)) * (h - padT - padB);
   x.font = `600 ${Math.max(11, w / 70)}px ui-monospace, Consolas, monospace`; x.textBaseline = "middle";
   // grid + price axis
-  const stepP = niceStep((hi - lo) / 5);
+  const stepP = niceStep((hi - lo) / 5), tagYs = [Y(d.price), Y(d.indicative)];
   for (let p = Math.ceil(lo / stepP) * stepP; p <= hi; p += stepP) {
     const y = Y(p); x.strokeStyle = "rgba(255,220,228,.07)"; x.lineWidth = 1; x.beginPath(); x.moveTo(padL, y); x.lineTo(w - padR, y); x.stroke();
-    x.fillStyle = "rgba(230,200,208,.55)"; x.fillText("€" + eur(p), w - padR + 10, y);
+    if (tagYs.every(t => Math.abs(t - y) > 16)) { x.fillStyle = "rgba(230,200,208,.55)"; x.fillText("€" + eur(p), w - padR + 10, y); }
   }
   // time axis
   x.textBaseline = "alphabetic"; x.textAlign = "center";
@@ -322,41 +338,59 @@ function featured(d) {
 function niceStep(r) { const e = Math.pow(10, Math.floor(Math.log10(r))); const f = r / e; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e; }
 function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 
-/* ---------- board (paginates when there are more items than fit) ---------- */
-function boardLayout() {
-  const rows = $("rows"), n = S.drinks.length;
-  if (small()) return { per: n, pages: 1 };
-  const avail = rows.clientHeight, fs = parseFloat(getComputedStyle(document.body).fontSize);
-  const minH = 2.7 * fs, maxH = 4.2 * fs;
-  const per = Math.max(1, Math.floor(avail / minH));
-  if (n <= per) { rows.style.setProperty("--rh", Math.min(maxH, avail / n) + "px"); return { per: n, pages: 1 }; }
-  rows.style.setProperty("--rh", (avail / per) + "px");
-  return { per, pages: Math.ceil(n / per) };
+/* ---------- board: scrolls continuously when there are more items than fit ---------- */
+function thumb(d, cls = "th") {
+  return d.image ? `<img class="${cls}" src="${d.image}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ph',textContent:'${d.symbol.slice(0, 2)}'}))">`
+                 : `<span class="${cls} ph">${d.symbol.slice(0, 2)}</span>`;
+}
+let scrollY = 0, scrollH = 0, scrolling = false, lastFrame = 0;
+const SCROLL_PX_PER_S = 26;
+function rowHtml(d, i) {
+  return `<div class="row${i % 2 ? " alt" : ""}" data-row="${d.id}"><span class="s">${d.symbol}</span><span class="n">${thumb(d)}<span>${d.name}</span></span>
+    <span class="r p num" data-p="${d.id}"></span><span class="r"><span class="badge num" data-c="${d.id}"></span></span>
+    <span class="spark"><canvas data-s="${d.id}"></canvas></span><span class="r vv num" data-v="${d.id}"></span></div>`;
+}
+function buildBoard() {
+  const rows = $("rows"), inner = $("rowsInner"), n = S.drinks.length;
+  const fs = parseFloat(getComputedStyle(document.body).fontSize);
+  const avail = rows.clientHeight;
+  const fits = small() || n * 3.5 * fs <= avail;
+  rows.style.setProperty("--rh", fits && !small() ? Math.min(4.2 * fs, avail / n) + "px" : "3.5em");
+  const one = S.drinks.map(rowHtml).join("");
+  inner.innerHTML = fits ? one : one + one;      // two copies = seamless loop
+  scrolling = !fits; rows.classList.toggle("still", fits);
+  scrollY = 0; inner.style.transform = "";
+  scrollH = fits ? 0 : inner.scrollHeight / 2;
+  $("page").textContent = `${n} listed`;
 }
 function renderBoard() {
-  const { per, pages } = boardLayout();
-  if (S.now - pageSince >= PAGE_SECONDS && pages > 1) { page = (page + 1) % pages; pageSince = S.now; }
-  if (page >= pages) page = 0;
-  $("page").textContent = pages > 1 ? `page ${page + 1}/${pages} · ${S.drinks.length} listed` : `${S.drinks.length} listed`;
-  const list = S.drinks.slice(page * per, page * per + per);
-  const key = list.map(d => d.id).join();
-  const rows = $("rows");
-  if (rows.dataset.key !== key) {
-    rows.dataset.key = key;
-    rows.innerHTML = list.map(d => `<div class="row" id="b-${d.id}"><span class="s">${d.symbol}</span><span class="n">${d.name}</span>
-      <span class="r p num" id="bp-${d.id}"></span><span class="r"><span class="badge num" id="bc-${d.id}"></span></span>
-      <span class="spark"><canvas id="bs-${d.id}"></canvas></span><span class="r vv num" id="bv-${d.id}"></span></div>`).join("");
-  }
-  list.forEach(d => {
+  const key = S.drinks.map(d => d.id).join();
+  if ($("rowsInner").dataset.key !== key) { $("rowsInner").dataset.key = key; buildBoard(); }
+  const box = $("rows").getBoundingClientRect();
+  S.drinks.forEach(d => {
     const ch = (d.price - d.base) / d.base * 100;
-    $("bp-" + d.id).textContent = eur(d.price);
-    const b = $("bc-" + d.id); b.className = "badge num " + cls(ch); b.textContent = `${arrow(ch)} ${pct(ch)}`;
-    $("bv-" + d.id).textContent = d.sold.toFixed(0);
-    if (!small()) spark($("bs-" + d.id), hist[d.id], S.now, d.indicative, d.base);
+    document.querySelectorAll(`[data-p="${d.id}"]`).forEach(e => e.textContent = eur(d.price));
+    document.querySelectorAll(`[data-c="${d.id}"]`).forEach(b => { b.className = "badge num " + cls(ch); b.textContent = `${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(1).replace(".", ",")}%`; });
+    document.querySelectorAll(`[data-v="${d.id}"]`).forEach(e => e.textContent = d.sold.toFixed(0));
+    if (!small()) document.querySelectorAll(`canvas[data-s="${d.id}"]`).forEach(c => {
+      const r = c.getBoundingClientRect();
+      if (r.bottom > box.top && r.top < box.bottom) spark(c, hist[d.id], S.now, d.indicative, d.base);   // only visible rows
+    });
   });
 }
+function scrollStep(ts) {
+  const dt = lastFrame ? Math.min(.1, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
+  if (scrolling && scrollH > 0 && !document.hidden) {
+    scrollY = (scrollY + SCROLL_PX_PER_S * dt) % scrollH;
+    $("rowsInner").style.transform = `translateY(${-scrollY}px)`;
+  }
+  requestAnimationFrame(scrollStep);
+}
+requestAnimationFrame(scrollStep);
 function flashRows(changed) {
-  changed.forEach(([id, up]) => { const r = $("b-" + id); if (!r) return; r.classList.remove("fl-up", "fl-down"); void r.offsetWidth; r.classList.add(up ? "fl-up" : "fl-down"); setTimeout(() => r.classList.remove("fl-up", "fl-down"), 900); });
+  changed.forEach(([id, up]) => document.querySelectorAll(`[data-row="${id}"]`).forEach(r => {
+    r.classList.remove("fl-up", "fl-down"); void r.offsetWidth; r.classList.add(up ? "fl-up" : "fl-down"); setTimeout(() => r.classList.remove("fl-up", "fl-down"), 900);
+  }));
 }
 
 /* ---------- movers / header / tape ---------- */
@@ -365,9 +399,11 @@ function li(d) { const ch = (d.price - d.base) / d.base * 100;
 function renderMovers() {
   const ch = d => (d.price - d.base) / d.base * 100;
   const by = S.drinks.slice().sort((a, b) => ch(b) - ch(a));
-  $("mvUp").innerHTML = by.slice(0, 4).map(li).join("");
-  $("mvDown").innerHTML = by.slice(-4).reverse().map(li).join("");
-  const vol = S.drinks.slice().sort((a, b) => b.sold - a.sold).slice(0, 4), max = Math.max(1, vol[0] ? vol[0].sold : 1);
+  const up = by.filter(d => ch(d) > 0.001).slice(0, 4), down = by.filter(d => ch(d) < -0.001).reverse().slice(0, 4);
+  $("mvUp").innerHTML = up.length ? up.map(li).join("") : `<li class="empty">Nothing above its opening price</li>`;
+  $("mvDown").innerHTML = down.length ? down.map(li).join("") : `<li class="empty">No discounts right now</li>`;
+  const vol = S.drinks.filter(d => d.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 4), max = Math.max(1, vol[0] ? vol[0].sold : 1);
+  if (!vol.length) { $("mvVol").innerHTML = `<li class="empty">No trades yet</li>`; return; }
   $("mvVol").innerHTML = vol.map(d => `<li><span class="s">${d.symbol}</span><span class="n">${d.name}<div class="vol" style="width:${100 * d.sold / max}%"></div></span><span class="v num">${d.sold.toFixed(0)}</span></li>`).join("");
 }
 function renderHeader() {
@@ -420,8 +456,9 @@ function renderFeatured() {
   $("fNext").innerHTML = S.crash ? "Crash price" : !S.running ? "Market closed" :
     `Indicative <b class="${cls(dir)}">€${eur(ind)} ${arrow(dir)}</b>` + (S.next_round_in != null ? ` · new price in <b>${fmtTime(S.next_round_in)}</b>` : "");
   $("fVol").textContent = d.sold.toFixed(0); $("fRange").textContent = `${eur(d.floor)}–${eur(d.ceiling)}`;
-  const n = Math.min(featOrder.length, 40);
-  $("fDots").innerHTML = featOrder.slice(0, n).map((id, i) => `<i class="${i === featIdx ? "on" : ""}"></i>`).join("");
+  $("fCount").textContent = `${featIdx + 1} / ${featOrder.length}`;
+  $("fBar").style.width = (100 * (featIdx + 1) / featOrder.length) + "%";
+  if ($("fPic").dataset.id !== d.id) { $("fPic").dataset.id = d.id; $("fPic").innerHTML = thumb(d, "pic"); }
 }
 
 /* ---------- main render ---------- */
@@ -440,7 +477,7 @@ function render() {
 
   $("crash").classList.toggle("show", !!S.crash);
   if (S.crash) {
-    $("crashLeft").textContent = `Everything at rock bottom for ${fmtTime(S.crash_left)}`;
+    $("crashLeft").textContent = (S.crash_depth ? `Everything −${Math.round(S.crash_depth * 100)}%` : "Everything at rock bottom") + ` for ${fmtTime(S.crash_left)}`;
     $("crashList").innerHTML = S.drinks.map(d => `<span>${d.name} <b class="num">€${eur(d.price)}</b></span>`).join("");
     if (!wasCrash) siren();
   }
@@ -457,7 +494,7 @@ async function poll(full) {
       s.drinks.forEach(d => { const h = hist[d.id] = hist[d.id] || []; if (!h.length || s.now - h[h.length - 1][0] >= 5) h.push([s.now, d.indicative]); });
       if (!idxHist.length || s.now - idxHist[idxHist.length - 1][0] >= 5) idxHist.push([s.now, s.index.indicative]);
     }
-    if (!S) { featSince = s.now; pageSince = s.now; }
+    if (!S) { featSince = s.now; }
     S = s; fetchedAt = Date.now() / 1000; render();
   } catch (e) { /* server restarting: keep the last picture */ }
 }
@@ -465,7 +502,7 @@ setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("nl-N
 poll(true); setInterval(() => poll(false), 1000); setInterval(() => poll(true), 15000);
 // redraw the featured chart ~25x per second for the pulsing live dot
 setInterval(() => { if (S && featNow && !document.hidden) featured(S.drinks.find(d => d.id === featNow.id) || featNow); }, 40);
-window.addEventListener("resize", () => { $("rows").dataset.key = ""; render(); });
+window.addEventListener("resize", () => { $("rowsInner").dataset.key = ""; render(); });
 </script>
 </body>
 </html>

@@ -61,9 +61,11 @@
       <h2>Market</h2>
       <div class="row">
         <button class="btn go" id="startBtn">▶ Open market</button>
-        <select id="crashLen">
-          <option value="60">1 min</option><option value="120">2 min</option>
-          <option value="150" selected>2½ min</option><option value="180">3 min</option><option value="300">5 min</option>
+        <select id="crashDepth" title="How deep">
+          <option value="0.10">−10%</option><option value="0.15" selected>−15%</option><option value="0.20">−20%</option><option value="1">to the floor</option>
+        </select>
+        <select id="crashLen" title="How long">
+          <option value="60">1 min</option><option value="90" selected>1½ min</option><option value="120">2 min</option><option value="180">3 min</option>
         </select>
         <button class="btn crash" id="crashBtn">💥 CRASH NOW</button>
         <label class="row" style="gap:6px"><input type="checkbox" id="autoCrash"> Random crashes</label>
@@ -102,6 +104,11 @@
         <div class="kpi"><span>Given away in crashes</span><b class="num" id="pCrash">€0,00</b><small>discount vs original prices</small></div>
       </div>
       <canvas id="pnlChart"></canvas>
+      <div class="row" style="margin-top:10px">
+        <button class="btn small" onclick="download('summary')">⬇ Summary per item (CSV)</button>
+        <button class="btn small" onclick="download('sales')">⬇ All sales (CSV)</button>
+        <span class="muted" style="font-size:13px">Opens in Excel. Also saved automatically in the <b>exports</b> folder when you close the beurs.</span>
+      </div>
       <p class="muted" style="font-size:13px; margin:8px 0 0" id="pnlNote"></p>
     </section>
 
@@ -162,7 +169,8 @@ async function login() {
 $("loginBtn").onclick = login; $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
-$("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value }).then(tick);
+$("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value, depth: +$("crashDepth").value }).then(tick);
+function download(kind) { window.location = `/api/admin/export/${kind}.csv?pin=${encodeURIComponent(PIN)}`; }
 $("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
 $("stopBtn").onclick = async () => {
   if (!confirmClose()) return;

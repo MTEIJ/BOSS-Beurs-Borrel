@@ -238,12 +238,8 @@ class CloudflareTunnel(PinggyTunnel):
 
     def on_line(self, line: str) -> None:
         # named tunnels print no URL; they are online once a connection registers
-        if self.token and "Registered tunnel connection" in line:
-            self.url = f"https://{self.hostname}"
-            if self.status != "online":
-                self.status = "online"
-                self.connected_at = time.time()
-                log.warning("Public screen URL: %s/ticker", self.url)
+        if self.token and "Registered tunnel connection" in line and self.status != "online":
+            self.status = "connector running - checking https://%s ..." % self.hostname
 
     def env(self) -> dict | None:
         if not self.token:
@@ -271,10 +267,14 @@ class CloudflareTunnel(PinggyTunnel):
                     self.url = f"https://{self.hostname}"
                     if self.status != "online":
                         self.connected_at = time.time()
+                        log.warning("Public screen URL: %s/ticker", self.url)
                     self.status = "online"
-                elif self.status == "online" and fails >= 3:  # one hiccup is not an outage
-                    self.status = "unreachable - check the route in Cloudflare (must point to localhost:%d)" % self.local_port
-                await asyncio.sleep(20)
+                elif fails >= 3 and (self.status == "online" or self.status.startswith("connector running")):
+                    self.url = None
+                    self.status = (f"connector running, but https://{self.hostname} does not reach this app. "
+                                   f"Check in Cloudflare: (1) {self.hostname.split('.', 1)[-1]} uses Cloudflare nameservers (status Active), "
+                                   f"(2) the tunnel has a Published application route {self.hostname} -> HTTP localhost:{self.local_port}")
+                await asyncio.sleep(20 if fails == 0 or fails >= 3 else 7)
 
     async def stop(self):
         if getattr(self, "_health", None):

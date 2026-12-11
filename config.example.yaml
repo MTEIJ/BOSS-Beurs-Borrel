@@ -61,17 +61,18 @@ market:
   round_seconds: 120
   price_step: 0.05          # prices are rounded to this (EUR)
   decay_minutes: 8          # unsold drinks drift back to base price (time constant)
-  noise: 0.01               # small random wiggle per round (fraction of base)
-  jitter: 0.02              # live indicative price wiggle on the charts, per minute
+  noise: 0                 # random change of the pay price per round; 0 = prices only move because of sales
+  jitter: 0.02              # small wiggle of the chart line only (never in the price you pay)
   cross_effect: 1.0         # when one drink is bought, the others together drop by this share of its rise
                             # (1.0 = zero-sum: average price stays near normal, popular drinks up, others down)
 
   crash:
-    duration_seconds: 150
+    duration_seconds: 90    # how long a crash lasts
+    depth: 0.15             # crash price = original price -15% (never below the floor); null = all the way to the floor
     auto: true              # random crashes on their own
     min_minutes_between: 25
     max_minutes_between: 50
-    after_crash: 0.5        # after the crash prices restart halfway between floor and base
+    restore_previous: true  # after the crash, prices go back to where they were before it
 
   # Profit/loss guard: the admin page compares tonight's takings with the same drinks
   # at their original prices. Below this percentage, random crashes switch off.
