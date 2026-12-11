@@ -1,18 +1,39 @@
 @echo off
-REM BOSS Beurs Borrel - double-click to start (Windows)
+REM ============================================================
+REM  BOSS Beurs Borrel - double-click to start (Windows)
+REM  First run: downloads a portable Python + cloudflared into
+REM  the tools folder (nothing is installed on the PC), then
+REM  asks a few setup questions. After that it just starts.
+REM ============================================================
+setlocal
 cd /d "%~dp0"
-if not exist .venv (
-  echo Setting up for the first time...
-  py -3 -m venv .venv || python -m venv .venv
+title BOSS Beurs Borrel
+set "TOOLS=%~dp0tools"
+if not exist "%TOOLS%" mkdir "%TOOLS%"
+
+if not exist "%TOOLS%\uv.exe" (
+  echo  Downloading portable Python manager ^(one time^)...
+  powershell -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $ProgressPreference='SilentlyContinue'; $z=Join-Path $env:TEMP 'boss-uv.zip'; $d=Join-Path $env:TEMP 'boss-uv'; Invoke-WebRequest 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' -OutFile $z; if (Test-Path $d) { Remove-Item $d -Recurse -Force }; Expand-Archive $z -DestinationPath $d -Force; Get-ChildItem $d -Recurse -Filter 'uv*.exe' | Copy-Item -Destination '%TOOLS%' -Force"
 )
-call .venv\Scripts\activate.bat
-python -m pip install -q -r requirements.txt
-if not exist config.yaml (
-  copy config.example.yaml config.yaml >nul
-  echo Created config.yaml - edit it, then start again.
-  notepad config.yaml
-  pause
-  exit /b
+if not exist "%TOOLS%\uv.exe" goto :failed
+
+if not exist "%TOOLS%\cloudflared.exe" (
+  echo  Downloading cloudflared for the public link ^(one time^)...
+  powershell -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile '%TOOLS%\cloudflared.exe'"
 )
-python run.py
+if not exist "%TOOLS%\cloudflared.exe" echo  cloudflared download failed - the screens will only work on the local Wi-Fi.
+
+REM keep Python and all packages inside the project folder
+set "UV_PYTHON_INSTALL_DIR=%TOOLS%\python"
+set "UV_CACHE_DIR=%TOOLS%\cache"
+set "UV_PYTHON_PREFERENCE=only-managed"
+echo  Starting... (the very first time this also downloads Python, about a minute)
+"%TOOLS%\uv.exe" run --quiet --python 3.12 --with-requirements requirements.txt run.py
+echo.
+pause
+exit /b
+
+:failed
+echo.
+echo  Download failed. Check the internet connection and try again.
 pause

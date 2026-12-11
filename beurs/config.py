@@ -167,7 +167,9 @@ def validate(cfg: Config) -> None:
         raise ConfigError(f"mode must be one of {MODES}, not {cfg.mode!r}")
     if cfg.tunnel.provider not in TUNNEL_PROVIDERS:
         raise ConfigError(f"tunnel.provider must be one of {TUNNEL_PROVIDERS}")
-    if cfg.tunnel.provider == "cloudflare" and bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")) \
+    has_cf_token = bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")
+                        or (cfg.base_dir / "cloudflare_token.txt").exists())
+    if cfg.tunnel.provider == "cloudflare" and has_cf_token \
             and not cfg.tunnel.cloudflare_hostname:
         raise ConfigError("tunnel.cloudflare_hostname is needed with a Cloudflare tunnel token (e.g. beurs.yourdomain.nl)")
     if cfg.server.port == cfg.server.public_port:

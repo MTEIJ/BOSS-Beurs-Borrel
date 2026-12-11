@@ -1,6 +1,9 @@
 # secrets & local settings - never commit
 config.yaml
 zettle_api_key.txt
+cloudflare_token.txt
+# portable Python + cloudflared, downloaded by start.bat / start.sh
+tools/
 .env
 # price backups (contain your product library)
 backups/

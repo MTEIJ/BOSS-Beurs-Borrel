@@ -15,15 +15,18 @@ A stock-exchange borrel for **BOSS – Borrelcommissie S.A. Astatine**. Drink pr
                                                         ──▶  public link  (read-only: /ticker, /bar)
 ```
 
-## Quick start (demo, no Zettle)
+## Quick start - one double-click
 
-1. Install Python 3.11+.
-2. Double-click **`start.bat`** (Windows) or run `./start.sh` (macOS/Linux).
-   The first run creates `config.yaml` and opens it so you can edit it. Then start again.
-3. The admin page opens. The default PIN is `1234`; change `admin_pin` in `config.yaml`.
-4. Click **Open market**. Open `/ticker` on the TV, press F11, and click *Enable sound* once.
+**Windows:** double-click **`start.bat`**. (macOS/Linux: `./start.sh`.)
 
-In `mode: demo` the app simulates sales, so you can try out crashes and pricing without touching Zettle.
+The first time, it:
+1. downloads a portable Python and `cloudflared` into the `tools` folder - nothing is installed on the PC, delete the folder to remove everything;
+2. asks a few questions: admin PIN, Zettle API key (or Enter for demo mode), whether the app may set prices in Zettle, which Zettle category, and your Cloudflare tunnel token (or Enter for a temporary public link);
+3. starts, and opens the TV ticker and the admin page in your browser.
+
+Every next time it just starts. Click **Open market** in admin, put the ticker full screen (F11) on the TV and click **Sound** once.
+
+Your answers are saved in `config.yaml`, `zettle_api_key.txt` and `cloudflare_token.txt` (all git-ignored). Delete `config.yaml` to run the questions again.
 
 ## How prices move
 

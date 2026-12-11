@@ -20,8 +20,18 @@ import os
 import re
 import shutil
 import time
+from pathlib import Path
 
 log = logging.getLogger("beurs.tunnel")
+TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
+
+
+def find_exe(name: str) -> str | None:
+    """Prefer the copy start.bat/start.sh downloaded into tools/, then PATH."""
+    for cand in (TOOLS_DIR / f"{name}.exe", TOOLS_DIR / name):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which(name)
 URL_RE = re.compile(r"https://[A-Za-z0-9.-]+\.pinggy\.(?:link|online|io)\S*")
 
 
@@ -48,7 +58,7 @@ class PinggyTunnel:
     def command(self) -> list[str]:
         user = f"{self.token}@" if self.token else ""
         return [
-            shutil.which("ssh") or "ssh", "-p", "443",
+            find_exe("ssh") or "ssh", "-p", "443",
             "-o", "StrictHostKeyChecking=no",
             "-o", "UserKnownHostsFile=" + os.devnull,
             "-o", "ServerAliveInterval=30",
@@ -77,7 +87,7 @@ class PinggyTunnel:
             self._proc.terminate()
 
     async def _run(self):
-        if not shutil.which(self.exe_name):
+        if not find_exe(self.exe_name):
             self.status = f"{self.exe_name} not found - install it on this laptop (see README)"
             log.error(self.status)
             return
@@ -187,7 +197,7 @@ class WormholeTunnel(PinggyTunnel):
         self.exe_name = "wormhole"
 
     def command(self) -> list[str]:
-        cmd = [shutil.which("wormhole") or "wormhole", "http", str(self.local_port)]
+        cmd = [find_exe("wormhole") or "wormhole", "http", str(self.local_port)]
         if self.subdomain:
             cmd += ["--subdomain", self.subdomain]
         return cmd
@@ -221,7 +231,7 @@ class CloudflareTunnel(PinggyTunnel):
         self.url_re = self.quick_re
 
     def command(self) -> list[str]:
-        exe = shutil.which("cloudflared") or "cloudflared"
+        exe = find_exe("cloudflared") or "cloudflared"
         if self.token:
             return [exe, "tunnel", "--no-autoupdate", "run"]  # token goes via TUNNEL_TOKEN env
         return [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.local_port}"]
@@ -281,7 +291,11 @@ def make_tunnel(cfg):
     if cfg.tunnel.provider == "pinggy":
         return PinggyTunnel(port, cfg.tunnel.pinggy_token, cfg.tunnel.pinggy_host)
     if cfg.tunnel.provider == "cloudflare":
-        return CloudflareTunnel(port, cfg.tunnel.cloudflare_token, cfg.tunnel.cloudflare_hostname)
+        token = cfg.tunnel.cloudflare_token
+        token_file = cfg.base_dir / "cloudflare_token.txt"
+        if not token and not os.environ.get("CLOUDFLARE_TUNNEL_TOKEN") and token_file.exists():
+            token = token_file.read_text().strip()
+        return CloudflareTunnel(port, token, cfg.tunnel.cloudflare_hostname)
     if cfg.tunnel.provider == "wormhole":
         return WormholeTunnel(port, cfg.tunnel.wormhole_subdomain)
     if cfg.tunnel.provider == "tailscale":

@@ -16,6 +16,7 @@ import uvicorn
 
 from beurs.app import create_apps
 from beurs.config import ConfigError, load_config
+from beurs.setup_wizard import run_wizard
 
 
 def lan_ip() -> str:
@@ -28,6 +29,8 @@ def lan_ip() -> str:
 
 
 async def main(config_path: Path) -> int:
+    if not config_path.exists():
+        run_wizard(config_path)
     try:
         cfg = load_config(config_path)
         if cfg.mode != "demo":
@@ -56,13 +59,15 @@ async def main(config_path: Path) -> int:
    Bar price list        http://{ip}:{s.port}/bar
    Public link           {('shown in /admin once ' + cfg.tunnel.provider + ' is connected') if cfg.tunnel.provider != 'none' else 'off (tunnel.provider: none)'}
 
-   Stop with Ctrl+C - in zettle-write mode this restores the original prices.
+   Admin PIN: {s.admin_pin}
+   Stop: press Ctrl+C here (in zettle-write mode this restores the original prices).
 """)
 
     async def run_public():
         await pub_srv.serve()
 
     pub_task = asyncio.create_task(run_public())
+    webbrowser.open(f"http://127.0.0.1:{s.port}/ticker")
     webbrowser.open(f"http://127.0.0.1:{s.port}/admin")
     try:
         await main_srv.serve()
