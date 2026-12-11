@@ -57,6 +57,7 @@ class DrinkState:
     sold: float = 0.0
     revenue: float = 0.0
     wiggle: float = 0.0             # visual only (chart line), never in the pay price
+    fixed: float | None = None      # manual fixed price (e.g. 0 for a free keg); None = market price
     normal_revenue: float = 0.0     # same units at the original price
     cost_total: float = 0.0
     crash_discount: float = 0.0     # given away during crashes vs original price
@@ -129,6 +130,8 @@ class Market:
             s = self.drinks[did]
             if did in self.hidden:
                 p = s.cfg.base          # hidden items never move
+            elif s.fixed is not None:
+                p = s.fixed             # manual fixed price wins, also in a crash
             if abs(s.shown - p) > 1e-9:
                 s.previous = s.shown
                 s.shown = p
@@ -161,8 +164,41 @@ class Market:
         self.version += 1
         self._log("info", f"{s.cfg.name} {'back on' if visible else 'taken off'} the beurs", self.clock())
 
+    def trading(self) -> list[DrinkState]:
+        """Items whose price the market moves (on the beurs and no fixed price)."""
+        return [s for s in self.visible() if s.fixed is None]
+
+    def set_fixed(self, drink_id: str, price: float | None) -> None:
+        s = self.drinks[drink_id]
+        if price is not None and price < 0:
+            raise ValueError("Price can't be negative")
+        s.fixed = None if price is None else round(price, 2)
+        if price is None:
+            s.live = s.cfg.base if drink_id in self.hidden else s.live
+        self._set_shown(self.clock(), {drink_id: s.fixed if s.fixed is not None else
+                                       (self.crash_price(s.cfg, self.crash_depth) if self.in_crash else self._round(s.cfg, s.live))})
+        self.version += 1
+        self._log("info", f"{s.cfg.name}: " + (f"fixed price €{s.fixed:.2f}" if s.fixed is not None else "back to market price"), self.clock())
+
+    def set_limits(self, drink_id: str, floor: float | None = None, ceiling: float | None = None,
+                   cost: float | None = None) -> None:
+        s = self.drinks[drink_id]
+        f = s.cfg.floor if floor is None else round(floor, 2)
+        c = s.cfg.ceiling if ceiling is None else round(ceiling, 2)
+        if f < 0 or c <= 0 or f > c:
+            raise ValueError("Need 0 <= min <= max")
+        if cost is not None and cost < 0:
+            raise ValueError("Cost can't be negative")
+        s.cfg.floor, s.cfg.ceiling = f, c
+        if cost is not None:
+            s.cfg.cost = round(cost, 2)
+        s.live = self._clamp(s.cfg, s.live)
+        if s.fixed is None and drink_id not in self.hidden and not self.in_crash:
+            self._set_shown(self.clock(), {drink_id: self._round(s.cfg, s.live)})
+            self.version += 1
+
     def _index(self, attr: str) -> float:
-        vis = self.visible()
+        vis = self.trading()
         if not vis:
             return 1000.0
         return 1000 * sum(getattr(s, attr) / s.cfg.base for s in vis) / len(vis)
@@ -177,10 +213,14 @@ class Market:
 
     def indicative(self, s: DrinkState) -> float:
         """Where the price is heading (pay price follows it at the next round) + visual wiggle."""
+        if s.fixed is not None:
+            return s.fixed
+        if s.cfg.id in self.hidden:
+            return s.cfg.base
         return self._clamp(s.cfg, s.live + s.wiggle)
 
     def _index_indicative(self) -> float:
-        vis = self.visible()
+        vis = self.trading()
         if not vis:
             return 1000.0
         return 1000 * sum(self.indicative(s) / s.cfg.base for s in vis) / len(vis)
@@ -279,9 +319,9 @@ class Market:
         if not self.running:
             return
         self._check_guard(now)
-        if not self.in_crash and drink_id not in self.hidden:
+        if not self.in_crash and drink_id not in self.hidden and s.fixed is None:
             s.live = self._clamp(s.cfg, s.live + s.cfg.step * qty)
-            others = [o for o in self.visible() if o is not s]
+            others = [o for o in self.trading() if o is not s]
             for o in others:
                 # the "rise" is shared out over the other drinks
                 drop = self.m.cross_effect * o.cfg.step * qty / len(others)
@@ -399,6 +439,7 @@ class Market:
                 "indicative": round(s.shown if self.in_crash else self.indicative(s), 2),
                 "image": f"/img/{did}" if d.image else None,
                 "hidden": did in self.hidden,
+                "fixed": s.fixed,
                 "high": s.high,
                 "low": s.low,
                 "previous": s.previous,

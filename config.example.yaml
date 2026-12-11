@@ -62,7 +62,7 @@ market:
   price_step: 0.05          # prices are rounded to this (EUR)
   decay_minutes: 8          # unsold drinks drift back to base price (time constant)
   noise: 0                 # random change of the pay price per round; 0 = prices only move because of sales
-  jitter: 0.02              # small wiggle of the chart line only (never in the price you pay)
+  jitter: 0                 # chart lines only move after real sales; e.g. 0.02 adds a small visual wiggle
   cross_effect: 1.0         # when one drink is bought, the others together drop by this share of its rise
                             # (1.0 = zero-sum: average price stays near normal, popular drinks up, others down)
 

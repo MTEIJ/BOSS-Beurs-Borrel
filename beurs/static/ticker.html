@@ -73,10 +73,13 @@
   .mv .n { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mv .v { font-weight: 800; }
   .vol { height: .32em; background: var(--gold); border-radius: 9px; opacity: .8; margin-top: .25em; }
-  .qr { display: none; } .qr.show { display: grid; grid-template-rows: auto 1fr; }
-  .qr .in { display: flex; align-items: center; gap: .9em; padding: .6em 1em; color: var(--muted); font-size: .85em; }
-  .qr img { flex: none; width: 7.4em; height: 7.4em; background: #fff; padding: .35em; border-radius: 8px; }
-  .qr .url { color: var(--text); font-weight: 700; margin-top: .5em; font-size: .92em; overflow-wrap: anywhere; }
+  .qr { display: none; } .qr.show { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1em; padding: .9em 1em;
+       background: linear-gradient(135deg, rgba(123,31,45,.55), var(--panel) 70%); border-color: rgba(243,201,105,.25); }
+  .qr img { width: 9.5em; height: 9.5em; background: #fff; padding: .4em; border-radius: 10px; box-shadow: 0 0 0 3px rgba(243,201,105,.35); }
+  .qr .big { font-weight: 800; font-size: 1.35em; line-height: 1.15; }
+  .qr .how { color: var(--muted); font-size: .85em; margin-top: .6em; }
+  .qr .url { color: var(--gold); font-weight: 800; font-family: var(--mono); font-size: .95em; margin-top: .2em; overflow-wrap: anywhere; }
+  .badge.fix { background: rgba(243,201,105,.16); color: var(--gold); }
   .mv .empty { color: var(--muted); padding: .8em 0; font-size: .95em; }
 
   /* board */
@@ -188,7 +191,7 @@
         <section class="panel mv"><div class="ptitle"><span>▲ Top gainers</span></div><ul id="mvUp"></ul></section>
         <section class="panel mv"><div class="ptitle"><span>▼ Best deals</span></div><ul id="mvDown"></ul></section>
         <section class="panel mv"><div class="ptitle"><span>Most traded</span></div><ul id="mvVol"></ul></section>
-        <section class="panel qr" id="qr"><div class="ptitle"><span>Live on your phone</span></div><div class="in"><img id="qrimg" alt="QR"><div>Scan to follow<br>the market<div class="url" id="qrurl"></div></div></div></section>
+        <section class="panel qr" id="qr"><img id="qrimg" alt="QR code"><div class="qt"><div class="big">📱 Live on<br>your phone</div><div class="how">Scan the code or go to</div><div class="url" id="qrurl"></div></div></section>
       </div>
     </div>
 
@@ -370,7 +373,7 @@ function renderBoard() {
   S.drinks.forEach(d => {
     const ch = (d.price - d.base) / d.base * 100;
     document.querySelectorAll(`[data-p="${d.id}"]`).forEach(e => e.textContent = eur(d.price));
-    document.querySelectorAll(`[data-c="${d.id}"]`).forEach(b => { b.className = "badge num " + cls(ch); b.textContent = `${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(1).replace(".", ",")}%`; });
+    const bd = badge(d); document.querySelectorAll(`[data-c="${d.id}"]`).forEach(b => { b.className = bd.cls; b.textContent = bd.text; });
     document.querySelectorAll(`[data-v="${d.id}"]`).forEach(e => e.textContent = d.sold.toFixed(0));
     if (!small()) document.querySelectorAll(`canvas[data-s="${d.id}"]`).forEach(c => {
       const r = c.getBoundingClientRect();
@@ -380,13 +383,23 @@ function renderBoard() {
 }
 function scrollStep(ts) {
   const dt = lastFrame ? Math.min(.1, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
-  if (scrolling && scrollH > 0 && !document.hidden) {
+  if (scrolling && scrollH > 0 && !document.hidden && Date.now() > manualUntil) {
     scrollY = (scrollY + SCROLL_PX_PER_S * dt) % scrollH;
     $("rowsInner").style.transform = `translateY(${-scrollY}px)`;
   }
   requestAnimationFrame(scrollStep);
 }
 requestAnimationFrame(scrollStep);
+// mouse wheel / touchpad: scroll by hand; automatic scrolling resumes after 8 seconds
+let manualUntil = 0;
+$("rows").addEventListener("wheel", (e) => {
+  if (!scrolling || !scrollH) return;
+  e.preventDefault();
+  scrollY = (((scrollY + e.deltaY) % scrollH) + scrollH) % scrollH;
+  $("rowsInner").style.transform = `translateY(${-scrollY}px)`;
+  manualUntil = Date.now() + 8000;
+  if (S) renderBoard();      // draw the sparklines that just came into view
+}, { passive: false });
 function flashRows(changed) {
   changed.forEach(([id, up]) => document.querySelectorAll(`[data-row="${id}"]`).forEach(r => {
     r.classList.remove("fl-up", "fl-down"); void r.offsetWidth; r.classList.add(up ? "fl-up" : "fl-down"); setTimeout(() => r.classList.remove("fl-up", "fl-down"), 900);
@@ -394,12 +407,17 @@ function flashRows(changed) {
 }
 
 /* ---------- movers / header / tape ---------- */
-function li(d) { const ch = (d.price - d.base) / d.base * 100;
-  return `<li class="m3"><span class="s">${d.symbol}</span><span class="v num">${eur(d.price)}</span><span class="badge num ${cls(ch)}">${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(1).replace(".", ",")}%</span></li>`; }
+function badge(d, decimals = 1) {
+  if (d.fixed != null) return { cls: "badge num fix", text: d.fixed === 0 ? "★ FREE" : "■ FIXED" };
+  const ch = (d.price - d.base) / d.base * 100;
+  return { cls: "badge num " + cls(ch), text: `${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(decimals).replace(".", ",")}%` };
+}
+function li(d) { const bd = badge(d);
+  return `<li class="m3"><span class="s">${d.symbol}</span><span class="v num">${eur(d.price)}</span><span class="${bd.cls}">${bd.text}</span></li>`; }
 function renderMovers() {
   const ch = d => (d.price - d.base) / d.base * 100;
   const by = S.drinks.slice().sort((a, b) => ch(b) - ch(a));
-  const up = by.filter(d => ch(d) > 0.001).slice(0, 4), down = by.filter(d => ch(d) < -0.001).reverse().slice(0, 4);
+  const up = by.filter(d => d.fixed == null && ch(d) > 0.001).slice(0, 4), down = by.filter(d => ch(d) < -0.001).reverse().slice(0, 4);
   $("mvUp").innerHTML = up.length ? up.map(li).join("") : `<li class="empty">Nothing above its opening price</li>`;
   $("mvDown").innerHTML = down.length ? down.map(li).join("") : `<li class="empty">No discounts right now</li>`;
   const vol = S.drinks.filter(d => d.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 4), max = Math.max(1, vol[0] ? vol[0].sold : 1);
@@ -450,7 +468,8 @@ function renderFeatured() {
   const d = featNow = pickFeatured(); if (!d) return;
   const ch = (d.price - d.base) / d.base * 100;
   $("fSym").textContent = d.symbol; $("fName").textContent = d.name; $("fPrice").textContent = eur(d.price);
-  $("fChg").className = "chg num " + cls(ch); $("fChg").textContent = `${arrow(ch)} ${eur(d.price - d.base)} (${pct(ch)})`;
+  if (d.fixed != null) { $("fChg").className = "chg num"; $("fChg").innerHTML = `<span class="badge fix">${d.fixed === 0 ? "★ FREE" : "■ FIXED PRICE"}</span>`; }
+  else { $("fChg").className = "chg num " + cls(ch); $("fChg").textContent = `${arrow(ch)} ${eur(d.price - d.base)} (${pct(ch)})`; }
   $("fOpen").textContent = eur(d.base); $("fHigh").textContent = eur(d.high); $("fLow").textContent = eur(d.low);
   const ind = d.indicative, dir = ind - d.price;
   $("fNext").innerHTML = S.crash ? "Crash price" : !S.running ? "Market closed" :

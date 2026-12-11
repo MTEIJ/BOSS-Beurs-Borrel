@@ -66,3 +66,34 @@ def test_hide_items_is_saved_and_keeps_normal_price(tmp_path):
     cfg2, fake2, main2, _ = make("zettle-read", tmp_path)
     with TestClient(main2) as c:
         assert "Wijn Rood" not in [d["name"] for d in c.get("/api/state").json()["drinks"]]
+
+
+def test_free_keg_and_typed_limits(tmp_path):
+    cfg, fake, main, public = make("zettle-write", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        items = {d["name"]: d for d in c.get("/api/state?all=true").json()["drinks"]}
+        bier, fris = items["Bier"]["id"], items["Fris"]["id"]
+        c.post("/api/admin/start", headers=pin)
+        # free keg: price 0, pushed to Zettle, kept during a crash
+        assert c.post("/api/admin/item", headers=pin, json={"drink_id": bier, "fixed": 0}).json()["ok"]
+        assert fake.price("p1") == 0
+        c.post("/api/admin/sale", headers=pin, json={"drink_id": bier, "qty": 5})
+        c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
+        s = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}
+        assert s["Bier"]["price"] == 0 and s["Bier"]["fixed"] == 0
+        c.post("/api/admin/item", headers=pin, json={"drink_id": bier, "clear_fixed": True})
+        # typed min/max/cost, saved in item_settings.txt
+        assert c.post("/api/admin/item", headers=pin, json={"drink_id": fris, "floor": 0.9, "ceiling": 1.2, "cost": 0.4}).json()["ok"]
+        assert c.post("/api/admin/item", headers=pin, json={"drink_id": fris, "floor": 2, "ceiling": 1}).status_code == 400
+        line = [l for l in (tmp_path / "item_settings.txt").read_text(encoding="utf-8").splitlines() if l.startswith("Fris")][0]
+        assert line.replace(" ", "") == "Fris;0,90;1,20;0,40"
+        # market settings, also written to config.yaml when it exists
+        r = c.post("/api/admin/settings", headers=pin, json={"round_seconds": 60, "crash_depth_pct": 20, "crash_seconds": 45, "guard_pct": 8}).json()
+        assert (r["round_seconds"], r["crash_depth_pct"], r["crash_seconds"], r["guard_pct"]) == (60, 20, 45, -8)
+        c.post("/api/admin/stop", headers=pin)
+    assert fake.price("p1") == 150     # restored after the free keg
+    cfg2, fake2, main2, _ = make("zettle-read", tmp_path)
+    with TestClient(main2) as c:
+        fris2 = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Fris"]
+        assert (fris2["floor"], fris2["ceiling"], fris2["cost"]) == (0.9, 1.2, 0.4)

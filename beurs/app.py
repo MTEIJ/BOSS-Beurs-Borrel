@@ -47,6 +47,66 @@ class VisibleIn(BaseModel):
     visible: bool
 
 
+class ItemIn(BaseModel):
+    drink_id: str
+    fixed: float | None = None
+    clear_fixed: bool = False
+    floor: float | None = None
+    ceiling: float | None = None
+    cost: float | None = None
+
+
+class SettingsIn(BaseModel):
+    round_seconds: int | None = None
+    crash_depth_pct: float | None = None     # 15 = -15%; 100 = to the floor
+    crash_seconds: int | None = None
+    guard_pct: float | None = None           # -5 = switch random crashes off 5% below original
+    guard_off: bool = False
+
+
+SETTINGS_HEADER = """# BOSS Beurs Borrel - your own min / max / cost per item (overrides the defaults).
+# Managed from /admin; you can also edit it here. Format:  name ; min ; max ; cost
+# Leave a value empty to use the default. Use a comma or a dot for decimals.
+"""
+
+
+def _num(x: str):
+    x = x.strip().replace("€", "").replace(",", ".")
+    return float(x) if x else None
+
+
+def apply_item_settings(market: Market, path: Path) -> None:
+    if not path.exists():
+        return
+    by_key = {_key(s.cfg): k for k, s in market.drinks.items()}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split(";")] + ["", "", ""]
+        did = by_key.get(" ".join(parts[0].split()).casefold())
+        if not did:
+            continue
+        try:
+            market.set_limits(did, _num(parts[1]), _num(parts[2]), _num(parts[3]))
+        except (ValueError, TypeError) as e:
+            log.warning("item_settings.txt: %s: %s", parts[0], e)
+
+
+def save_item_setting(market: Market, path: Path, did: str, defaults: dict) -> None:
+    """Rewrite the line for one item; keep every other line as it was."""
+    s = market.drinks[did]
+    name = s.cfg.zettle_name or s.cfg.name
+    d = defaults.get(did, {})
+    f = lambda v, dv: "" if dv is not None and abs(v - dv) < 1e-9 else f"{v:.2f}".replace(".", ",")
+    vals = [f(s.cfg.floor, d.get("floor")), f(s.cfg.ceiling, d.get("ceiling")), f(s.cfg.cost, d.get("cost"))]
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else SETTINGS_HEADER.rstrip("\n").split("\n")
+    key = _key(s.cfg)
+    lines = [l for l in lines if l.lstrip().startswith("#") or not l.strip()
+             or " ".join(l.split(";")[0].split()).casefold() != key]
+    if any(vals):
+        lines.append(" ; ".join([name] + vals))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
 HIDDEN_HEADER = """# BOSS Beurs Borrel - items that are NOT on the beurs (one name per line).
 # They don't show on the screens and always keep their normal price.
 # Managed from /admin (the switch per item); you can also edit this file by hand.
@@ -104,6 +164,13 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 tick_seconds: float = 1.0, enable_tunnel: bool | None = None) -> tuple[FastAPI, FastAPI]:
     market = Market(cfg)
     hidden_file = cfg.base_dir / "hidden_items.txt"
+    settings_file = cfg.base_dir / "item_settings.txt"
+    defaults: dict = {}     # item id -> limits before manual changes (to know what was overridden)
+
+    def remember_defaults():
+        defaults.clear()
+        defaults.update({k: {"floor": s.cfg.floor, "ceiling": s.cfg.ceiling, "cost": s.cfg.cost}
+                         for k, s in market.drinks.items()})
     state = {"bridge": None, "sim": None, "tunnel": None}
     if enable_tunnel is None:
         enable_tunnel = cfg.tunnel.provider != "none"
@@ -143,14 +210,18 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if cfg.mode == "demo":
+            remember_defaults()
             apply_hidden(market, hidden_file)
+            apply_item_settings(market, settings_file)
             state["sim"] = DemoSimulator(market)
         else:
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
             bridge = ZettleBridge(cfg, market, client, backup_dir)
             items = await bridge.setup()  # raises -> server does not start, nothing was changed
             market.set_drinks(items)
+            remember_defaults()
             apply_hidden(market, hidden_file)
+            apply_item_settings(market, settings_file)
             state["bridge"] = bridge
         task = asyncio.create_task(loop())
         if enable_tunnel:
@@ -231,6 +302,66 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def get_state(history: bool = True, all: bool = False):
         return full_state(history, include_hidden=all)
 
+    @app.post("/api/admin/item", dependencies=[Depends(require_pin)])
+    async def item(body: ItemIn):
+        """Manual overrides per item: fixed price (e.g. 0 = free keg), min, max, cost."""
+        if body.drink_id not in market.drinks:
+            raise HTTPException(404, "Unknown item")
+        try:
+            if body.clear_fixed:
+                market.set_fixed(body.drink_id, None)
+            elif body.fixed is not None:
+                market.set_fixed(body.drink_id, body.fixed)
+            if body.floor is not None or body.ceiling is not None or body.cost is not None:
+                market.set_limits(body.drink_id, body.floor, body.ceiling, body.cost)
+                save_item_setting(market, settings_file, body.drink_id, defaults)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        await push_current()
+        return {"ok": True}
+
+    @app.get("/api/admin/settings", dependencies=[Depends(require_pin)])
+    def get_settings():
+        m = cfg.market
+        return {"round_seconds": m.round_seconds,
+                "crash_depth_pct": 100 if m.crash.depth is None else round(m.crash.depth * 100),
+                "crash_seconds": m.crash.duration_seconds,
+                "guard_pct": m.guard.stop_crashes_below_pct}
+
+    @app.post("/api/admin/settings", dependencies=[Depends(require_pin)])
+    def set_settings(body: SettingsIn):
+        """Change market settings while running; also written to config.yaml for next time."""
+        from .setup_wizard import _set
+        m, changes = cfg.market, {}
+        if body.round_seconds is not None:
+            if not 10 <= body.round_seconds <= 900:
+                raise HTTPException(400, "Price round: 10 - 900 seconds")
+            m.round_seconds = changes["round_seconds"] = body.round_seconds
+        if body.crash_depth_pct is not None:
+            if not 1 <= body.crash_depth_pct <= 100:
+                raise HTTPException(400, "Crash depth: 1 - 100 %")
+            m.crash.depth = None if body.crash_depth_pct >= 100 else body.crash_depth_pct / 100
+            changes["depth"] = "null" if m.crash.depth is None else f"{m.crash.depth:.2f}"
+        if body.crash_seconds is not None:
+            if not 10 <= body.crash_seconds <= 900:
+                raise HTTPException(400, "Crash length: 10 - 900 seconds")
+            m.crash.duration_seconds = changes["duration_seconds"] = body.crash_seconds
+        if body.guard_off:
+            m.guard.stop_crashes_below_pct = None
+            changes["stop_crashes_below_pct"] = "null"
+        elif body.guard_pct is not None:
+            m.guard.stop_crashes_below_pct = changes["stop_crashes_below_pct"] = -abs(body.guard_pct)
+        path = cfg.base_dir / "config.yaml"
+        if changes and path.exists():
+            text = path.read_text(encoding="utf-8")
+            for k, v in changes.items():
+                try:
+                    text = _set(text, k, str(v))
+                except KeyError:
+                    pass
+            path.write_text(text, encoding="utf-8")
+        return {"ok": True, **get_settings()}
+
     @app.post("/api/admin/visibility", dependencies=[Depends(require_pin)])
     async def visibility(body: VisibleIn):
         if body.drink_id not in market.drinks:
@@ -261,7 +392,9 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             bridge.status.error(f"Reload failed: {e}")
             raise HTTPException(502, str(e))
         market.set_drinks(items)
+        remember_defaults()
         apply_hidden(market, hidden_file)
+        apply_item_settings(market, settings_file)
         return {"ok": True, "items": len(items), "skipped": bridge.skipped}
 
     @app.post("/api/admin/start", dependencies=[Depends(require_pin)])

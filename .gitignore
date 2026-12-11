@@ -17,3 +17,4 @@ exports/
 cache/
 # your own list of items that are off the beurs
 hidden_items.txt
+item_settings.txt

@@ -73,7 +73,7 @@ class MarketConfig:
     price_step: float = 0.05
     decay_minutes: float = 8
     noise: float = 0.0        # random change of the pay price per round (0 = only demand moves prices)
-    jitter: float = 0.02      # live "indicative" price wiggle per minute (share of price)
+    jitter: float = 0.0       # optional visual wiggle of the chart line (0 = lines only move after real sales)
     cross_effect: float = 1.0
     crash: CrashConfig = field(default_factory=CrashConfig)
     defaults: LimitDefaults = field(default_factory=LimitDefaults)

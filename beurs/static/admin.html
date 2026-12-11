@@ -11,7 +11,7 @@
   header { display: flex; align-items: center; gap: 14px; padding: 12px 18px; background: var(--boss); position: sticky; top: 0; z-index: 2; }
   header img { height: 40px; border-radius: 3px; }
   header h1 { margin: 0; font-family: var(--serif); font-size: 22px; flex: 1; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -37,6 +37,17 @@
   #login input { width: 100%; text-align: center; font-size: 22px; letter-spacing: .3em; margin: 12px 0; }
   .events { max-height: 220px; overflow: auto; font-size: 13px; }
   .events div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .settings { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: flex-start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .settings label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .settings label span { color: var(--text); font-size: 15px; text-transform: none; letter-spacing: 0; display: flex; align-items: center; gap: 4px; }
+  .settings small { text-transform: none; letter-spacing: 0; }
+  input.set { width: 5em; text-align: right; padding: 7px 8px; }
+  input.fi { width: 4.6em; text-align: right; padding: 5px 6px; font-size: 14px; }
+  input.fi.fixed { border-color: var(--gold); color: var(--gold); }
+  input.qty { width: 3.2em; text-align: center; padding: 5px 4px; font-size: 14px; }
+  input.saved { border-color: var(--up) !important; } input.bad { border-color: var(--down) !important; }
+  td.hid { opacity: .42; }
+  .wrapt { overflow-x: auto; }
   .pnl-big { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
   .pnl-big b { font-size: 34px; }
   .pnl-big .lbl { color: var(--muted); }
@@ -61,12 +72,6 @@
       <h2>Market</h2>
       <div class="row">
         <button class="btn go" id="startBtn">▶ Open market</button>
-        <select id="crashDepth" title="How deep">
-          <option value="0.10">−10%</option><option value="0.15" selected>−15%</option><option value="0.20">−20%</option><option value="1">to the floor</option>
-        </select>
-        <select id="crashLen" title="How long">
-          <option value="60">1 min</option><option value="90" selected>1½ min</option><option value="120">2 min</option><option value="180">3 min</option>
-        </select>
         <button class="btn crash" id="crashBtn">💥 CRASH NOW</button>
         <label class="row" style="gap:6px"><input type="checkbox" id="autoCrash"> Random crashes</label>
         <span class="muted" id="nextCrash"></span>
@@ -75,6 +80,13 @@
         <button class="btn stop" id="stopBtn">■ Close beurs</button>
       </div>
       <p class="muted" id="roundInfo" style="margin:10px 0 0"></p>
+      <div class="settings">
+        <label>Price round<span><input class="set num" id="setRound" inputmode="numeric"> sec</span></label>
+        <label>Crash depth<span>−<input class="set num" id="setDepth" inputmode="decimal"> %</span><small>100 = down to the min price</small></label>
+        <label>Crash length<span><input class="set num" id="setCrashLen" inputmode="numeric"> sec</span></label>
+        <label>Profit guard<span>−<input class="set num" id="setGuard" inputmode="decimal" placeholder="off"> %</span><small>random crashes stop below this</small></label>
+        <span class="muted" id="setMsg"></span>
+      </div>
     </section>
 
     <section>
@@ -124,10 +136,13 @@
         <div class="kpi"><span>Revenue</span><b class="num" id="kRev">€0,00</b></div>
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
-      <table style="margin-top:12px">
-        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">vs original</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
+      <div class="wrapt"><table style="margin-top:12px">
+        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th class="r">Normal</th><th class="r">Now</th>
+          <th class="r" title="Type a price to fix it (e.g. 0 for a free keg). Empty = market price.">Fixed €</th>
+          <th class="r" title="Lowest price the market may go">Min €</th><th class="r" title="Highest price the market may go">Max €</th><th class="r" title="Purchase cost per unit">Cost €</th>
+          <th class="r">Sold</th><th class="r">vs normal</th><th class="r">Margin</th><th class="r">Add / correct sales</th></tr></thead>
         <tbody id="rows"></tbody>
-      </table>
+      </table></div>
       <p class="muted" style="font-size:13px" id="manualNote"></p>
     </section>
 
@@ -169,14 +184,53 @@ async function login() {
   PIN = $("pin").value;
   try { await api("/api/admin/info"); } catch (e) { return; }
   try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
-  $("login").hidden = true; $("main").hidden = false; loadInfo(); tick();
+  $("login").hidden = true; $("main").hidden = false; loadInfo(); loadSettings(); tick();
 }
 $("loginBtn").onclick = login;
 document.addEventListener("input", (e) => { if (e.target.id === "search") tick(); });
 document.addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("#rows")) holdTable = Date.now() + 1500; }); $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
-$("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value, depth: +$("crashDepth").value }).then(tick);
+$("crashBtn").onclick = () => {
+  const depth = num($("setDepth").value), secs = num($("setCrashLen").value);
+  api("/api/admin/crash", { seconds: secs || undefined, depth: depth == null ? undefined : Math.min(depth, 100) / 100 }).then(tick);
+};
+function num(v) { v = String(v).trim().replace("€", "").replace(",", "."); return v === "" ? null : (isNaN(+v) ? NaN : +v); }
+function flashInput(el, ok) { el.classList.remove("saved", "bad"); void el.offsetWidth; el.classList.add(ok ? "saved" : "bad"); if (ok) setTimeout(() => el.classList.remove("saved"), 1200); }
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("pin"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 404 || r.status === 405 ? "the app is still the old version - restart it" : (j.detail || `error ${r.status}`));
+  return j;
+}
+async function loadSettings() {
+  try {
+    const st = await (await fetch("/api/admin/settings", { headers: { "X-Admin-Pin": PIN } })).json();
+    $("setRound").value = st.round_seconds; $("setDepth").value = st.crash_depth_pct; $("setCrashLen").value = st.crash_seconds;
+    $("setGuard").value = st.guard_pct == null ? "" : Math.abs(st.guard_pct);
+  } catch (e) {}
+}
+document.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.classList.contains("set")) {
+    const v = num(el.value), body = {};
+    if (el.id === "setRound") body.round_seconds = v; if (el.id === "setDepth") body.crash_depth_pct = v;
+    if (el.id === "setCrashLen") body.crash_seconds = v;
+    if (el.id === "setGuard") { if (v == null) body.guard_off = true; else body.guard_pct = v; }
+    try { if (Number.isNaN(v)) throw new Error("not a number"); await post("/api/admin/settings", body); flashInput(el, true); $("setMsg").textContent = "Saved (also in config.yaml)"; }
+    catch (err) { flashInput(el, false); $("setMsg").textContent = "Not saved: " + err.message; }
+  }
+  if (el.classList.contains("fi")) {
+    const v = num(el.value), f = el.dataset.f, body = { drink_id: el.dataset.id };
+    if (f === "fixed") { if (v == null) body.clear_fixed = true; else body.fixed = v; } else body[f] = v;
+    try { if (Number.isNaN(v) || (f !== "fixed" && v == null)) throw new Error("type a number"); await post("/api/admin/item", body); flashInput(el, true); el.dataset.dirty = ""; $("visMsg").textContent = ""; }
+    catch (err) { flashInput(el, false); $("visMsg").textContent = "Not saved: " + err.message; }
+    tick();
+  }
+});
+document.addEventListener("input", (e) => { if (e.target.classList.contains("fi")) e.target.dataset.dirty = "1"; });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target.classList.contains("fi") || e.target.classList.contains("set"))) e.target.blur(); });
 function download(kind) { window.location = `/api/admin/export/${kind}.csv?pin=${encodeURIComponent(PIN)}`; }
 $("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
 $("stopBtn").onclick = async () => {
@@ -202,7 +256,41 @@ $("reloadBtn").onclick = async () => {
   setTimeout(() => $("reloadBtn").textContent = "⟳ Reload items", 4000);
   loadInfo(); tick();
 };
-let holdTable = 0;   // don't redraw the table while someone is clicking in it
+let holdTable = 0, rowsKey = "";
+function inputVal(el, v) { if (document.activeElement !== el && !el.dataset.dirty) el.value = v; }
+function renderItems(s, q) {
+  const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol).toLowerCase().includes(q));
+  const key = list.map(d => d.id).join();
+  if (key !== rowsKey) {          // build the rows once; afterwards only update values
+    rowsKey = key;
+    $("rows").innerHTML = list.map(d => `<tr data-row="${d.id}">
+      <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
+      <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td>
+      <td class="r num" data-k="base"></td><td class="r num" data-k="now"></td>
+      <td class="r"><input class="fi num" data-id="${d.id}" data-f="fixed" placeholder="market" inputmode="decimal"></td>
+      <td class="r"><input class="fi num" data-id="${d.id}" data-f="floor" inputmode="decimal"></td>
+      <td class="r"><input class="fi num" data-id="${d.id}" data-f="ceiling" inputmode="decimal"></td>
+      <td class="r"><input class="fi num" data-id="${d.id}" data-f="cost" inputmode="decimal"></td>
+      <td class="r num" data-k="sold"></td><td class="r num" data-k="eff"></td><td class="r num" data-k="margin"></td>
+      <td class="r" style="white-space:nowrap"><button class="btn small" onclick="sale('${d.id}',-1)" title="Remove">−</button>
+        <input class="qty num" data-id="${d.id}" value="1" inputmode="numeric" title="How many">
+        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("");
+  }
+  const f2 = (x) => x.toFixed(2).replace(".", ",");
+  list.forEach(d => {
+    const tr = document.querySelector(`tr[data-row="${d.id}"]`); if (!tr) return;
+    tr.querySelectorAll("td").forEach((td, i) => td.classList.toggle("hid", d.hidden && i > 0));
+    const cb = tr.querySelector("input.vis"); if (document.activeElement !== cb) cb.checked = !d.hidden;
+    tr.querySelector('[data-k="base"]').textContent = eur(d.base);
+    const now = tr.querySelector('[data-k="now"]'); now.textContent = eur(d.price); now.className = "r num " + d.trend;
+    const fx = tr.querySelector('[data-f="fixed"]'); inputVal(fx, d.fixed == null ? "" : f2(d.fixed)); fx.classList.toggle("fixed", d.fixed != null);
+    inputVal(tr.querySelector('[data-f="floor"]'), f2(d.floor)); inputVal(tr.querySelector('[data-f="ceiling"]'), f2(d.ceiling));
+    inputVal(tr.querySelector('[data-f="cost"]'), f2(d.cost));
+    tr.querySelector('[data-k="sold"]').textContent = d.sold.toFixed(0);
+    const ef = tr.querySelector('[data-k="eff"]'); ef.textContent = (d.effect > 0 ? "+" : "") + eur(d.effect); ef.className = "r num " + (d.effect > 0.004 ? "up" : d.effect < -0.004 ? "down" : "");
+    const mg = tr.querySelector('[data-k="margin"]'); mg.textContent = eur(d.margin); mg.className = "r num " + (d.margin < 0 ? "down" : "");
+  });
+}   // don't redraw the table while someone is clicking in it
 async function setVisible(id, visible) {
   holdTable = Date.now() + 1500;
   let ok = false, why = "";
@@ -217,7 +305,12 @@ async function setVisible(id, visible) {
   msg.textContent = ok ? "" : `Could not switch: ${why}.`;
   holdTable = 0; if (document.activeElement) document.activeElement.blur(); tick();
 }
-async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
+async function sale(id, sign) {
+  const q = document.querySelector(`input.qty[data-id="${id}"]`), n = Math.abs(num(q ? q.value : 1) || 1);
+  try { await post("/api/admin/sale", { drink_id: id, qty: sign * n }); $("visMsg").textContent = ""; }
+  catch (err) { $("visMsg").textContent = "Not saved: " + err.message; }
+  tick();
+}
 
 let pnlHist = [], pnlFull = 0;
 function signed(x) { return (x > 0 ? "+" : x < 0 ? "−" : "") + eur(Math.abs(x)); }
@@ -298,22 +391,17 @@ async function tick() {
   $("kSold").textContent = s.totals.sold.toFixed(0);
   $("kRev").textContent = eur(s.totals.revenue); $("kMargin").textContent = eur(s.totals.margin);
   const manual = true;
-  $("manualNote").textContent = s.mode === "demo" ? "Manual buttons simulate a sale." :
-    "Sales come in from Zettle automatically. Use −1 / +1 only to correct the count.";
+  $("manualNote").innerHTML = (s.mode === "demo" ? "Demo mode: + adds simulated sales. " : "Sales come in from Zettle automatically; use + / − only to correct the count. ") +
+    "<b>Fixed €</b>: type a price to pin it (0 = free keg), clear it to go back to the market price - not saved after a restart. " +
+    "<b>Min / Max / Cost</b>: saved in item_settings.txt. Press Enter or click elsewhere to save; the field turns green when saved.";
   const q = $("search").value.trim().toLowerCase();
   const on = s.drinks.filter(d => !d.hidden).length;
-  $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs · switched-off items keep their normal price · saved in hidden_items.txt`;
-  if (Date.now() < holdTable) return;   // don't redraw under the cursor
-  $("rows").innerHTML = s.drinks.filter(d => !q || (d.name + " " + d.symbol).toLowerCase().includes(q)).map(d => `<tr style="${d.hidden ? "opacity:.42" : ""}">
-    <td><input type="checkbox" class="vis" ${d.hidden ? "" : "checked"} onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
-    <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
-    <td class="r num muted">${eur(d.floor)}–${eur(d.ceiling)}</td><td class="r num">${d.sold.toFixed(0)}</td>
-    <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.effect > 0.004 ? "up" : d.effect < -0.004 ? "down" : ""}">${d.effect > 0 ? "+" : ""}${eur(d.effect)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>
-    <td class="r"><button class="btn small" onclick="sale('${d.id}',-1)">−1</button> <button class="btn small" onclick="sale('${d.id}',1)">+1</button></td></tr>`).join("");
+  $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs`;
+  renderItems(s, q);
   $("events").innerHTML = (s.events || []).map(e => `<div><span class="muted num">${new Date(e.t * 1000).toLocaleTimeString("nl-NL")}</span> ${e.text}</div>`).join("");
 }
 
-if (PIN) api("/api/admin/info").then(() => { $("main").hidden = false; loadInfo(); tick(); }).catch(() => {});
+if (PIN) api("/api/admin/info").then(() => { $("main").hidden = false; loadInfo(); loadSettings(); tick(); }).catch(() => {});
 else showLogin();
 setInterval(() => { if (!$("main").hidden) tick(); }, 1000);
 </script>
