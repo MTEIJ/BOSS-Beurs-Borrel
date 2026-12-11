@@ -219,7 +219,9 @@ function drawPnl(now, cur) {
   const X = t => 8 + (t - t0) / Math.max(1, t1 - t0) * (w - 70), Y = v => 8 + (1 - (v - lo) / (hi - lo)) * (h - 16);
   x.strokeStyle = "rgba(255,255,255,.25)"; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(8, Y(0)); x.lineTo(w - 62, Y(0)); x.stroke(); x.setLineDash([]);
   x.fillStyle = "rgba(230,200,208,.6)"; x.font = "12px ui-monospace, Consolas, monospace"; x.textBaseline = "middle";
-  x.fillText("€0", w - 56, Y(0)); x.fillText(signed(hi - pad), w - 56, Y(hi - pad) + 6); if (lo + pad < 0) x.fillText(signed(lo + pad), w - 56, Y(lo + pad) - 6);
+  x.fillText("€0", w - 56, Y(0));
+  if (hi - pad > 0 && Y(0) - Y(hi - pad) > 16) x.fillText(signed(hi - pad), w - 56, Y(hi - pad) + 6);
+  if (lo + pad < 0 && Y(lo + pad) - Y(0) > 16) x.fillText(signed(lo + pad), w - 56, Y(lo + pad) - 6);
   // green above zero, red below
   for (const [col, clipTop] of [["#45d483", true], ["#ff5468", false]]) {
     x.save(); x.beginPath(); clipTop ? x.rect(0, 0, w, Y(0)) : x.rect(0, Y(0), w, h); x.clip();
