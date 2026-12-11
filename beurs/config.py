@@ -42,6 +42,7 @@ class LimitDefaults:
     max_down: float = 0.25   # floor   = price * (1 - max_down)
     max_up: float = 0.35     # ceiling = price * (1 + max_up)
     step_pct: float = 0.03   # rise per unit sold, as share of price
+    floor_at_cost: bool = True   # never go below the purchase price (Zettle cost price), not even in a crash
 
 
 @dataclass
@@ -171,7 +172,7 @@ def validate(cfg: Config) -> None:
                         or (cfg.base_dir / "cloudflare_token.txt").exists())
     if cfg.tunnel.provider == "cloudflare" and has_cf_token \
             and not cfg.tunnel.cloudflare_hostname:
-        raise ConfigError("tunnel.cloudflare_hostname is needed with a Cloudflare tunnel token (e.g. beurs.yourdomain.nl)")
+        cfg.warnings.append("Cloudflare token found but tunnel.cloudflare_hostname is empty - set it (e.g. beurs.yourdomain.nl) so the link and QR code can be shown.")
     if cfg.server.port == cfg.server.public_port:
         raise ConfigError("server.port and server.public_port must differ")
     if cfg.market.price_step <= 0:

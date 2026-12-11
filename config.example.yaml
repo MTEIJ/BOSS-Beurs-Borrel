@@ -78,6 +78,7 @@ market:
     max_down: 0.25          # floor   = price - 25%  (keep <= 25%, see README: Alcoholwet)
     max_up: 0.35            # ceiling = price + 35%
     step_pct: 0.03          # each unit sold raises the price ~3%
+    floor_at_cost: true     # never below the purchase price from Zettle, not even in a crash
 
 # Optional per-item tweaks for Zettle items, matched on the Zettle name
 # ("Product" or "Product Variant"). Leave empty if the defaults are fine.

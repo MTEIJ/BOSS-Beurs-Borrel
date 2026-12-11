@@ -18,8 +18,11 @@ class Clock:
 
 
 @pytest.fixture
-def cfg():
-    return load_config(ROOT / "config.example.yaml")
+def cfg(tmp_path):
+    # copy, so local files next to the real config (token files) don't leak in
+    p = tmp_path / "config.yaml"
+    p.write_text((ROOT / "config.example.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    return load_config(p)
 
 
 def make(cfg, **market):

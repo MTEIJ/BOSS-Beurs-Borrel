@@ -139,21 +139,40 @@ class ZettleClient:
             data = data.get("products") or data.get("items") or []
         return data
 
+    async def get_product(self, product_uuid: str) -> dict:
+        for p in await self.list_products():
+            if p.get("uuid") == product_uuid:
+                return p
+        raise ZettleError(f"Product {product_uuid} not found in Zettle")
+
     async def set_variant_prices(self, product: dict, changes: dict, currency: str) -> None:
-        """changes: variant uuid -> cents, or None to remove the price ("price at checkout")."""
-        variants = json.loads(json.dumps(product.get("variants") or []))  # deep copy
-        missing = set(changes) - {v.get("uuid") for v in variants}
-        if missing:
-            raise ZettleError(f"Variant(s) not found on product {product.get('name')!r}")
-        for v in variants:
-            if v.get("uuid") in changes:
-                cents = changes[v["uuid"]]
-                v["price"] = None if cents is None else {"amount": int(cents), "currencyId": currency}
-        r = await self._request(
-            "PUT",
-            f"{self.products_url}/organizations/self/products/v2/{product['uuid']}",
-            json={"variants": variants},
-            headers={"Content-Type": "application/json"},
-        )
-        if r.status_code not in (200, 204):
+        """changes: variant uuid -> cents, or None to remove the price ("price at checkout").
+
+        Zettle requires If-Match with the product's etag (optimistic locking). If the
+        product changed in between (412), we re-read it once and try again.
+        """
+        for attempt in range(2):
+            variants = json.loads(json.dumps(product.get("variants") or []))  # deep copy
+            missing = set(changes) - {v.get("uuid") for v in variants}
+            if missing:
+                raise ZettleError(f"Variant(s) not found on product {product.get('name')!r}")
+            for v in variants:
+                if v.get("uuid") in changes:
+                    cents = changes[v["uuid"]]
+                    v["price"] = None if cents is None else {"amount": int(cents), "currencyId": currency}
+            headers = {"Content-Type": "application/json"}
+            etag = product.get("etag")
+            if etag:
+                headers["If-Match"] = etag if etag.startswith(('"', "W/")) else f'"{etag}"'
+            r = await self._request(
+                "PUT",
+                f"{self.products_url}/organizations/self/products/v2/{product['uuid']}",
+                json={"variants": variants},
+                headers=headers,
+            )
+            if r.status_code in (200, 204):
+                return
+            if r.status_code in (409, 412) and attempt == 0:   # someone changed it: refresh etag, retry
+                product = await self.get_product(product["uuid"])
+                continue
             raise ZettleError(f"Updating {product.get('name')!r} failed ({r.status_code}): {r.text[:200]}")

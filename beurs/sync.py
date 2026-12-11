@@ -132,6 +132,9 @@ class ZettleBridge:
                 base = cents / 100
                 floor, ceiling, step = self._limits(base)
                 cost = ((v.get("costPrice") or {}).get("amount") or 0) / 100
+                if self.cfg.market.defaults.floor_at_cost and cost > floor:
+                    step_ = self.cfg.market.price_step
+                    floor = min(base, round(math.ceil(round(cost / step_, 6)) * step_, 2))
                 if o:
                     floor = o.floor if o.floor is not None else floor
                     ceiling = o.ceiling if o.ceiling is not None else ceiling

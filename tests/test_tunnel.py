@@ -6,9 +6,16 @@ import sys
 
 import pytest
 
+import beurs.tunnel
 from beurs.tunnel import CloudflareTunnel
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as fake cloudflared")
+
+
+@pytest.fixture(autouse=True)
+def no_bundled_tools(tmp_path, monkeypatch):
+    # ignore a real cloudflared that start.bat downloaded into tools/
+    monkeypatch.setattr(beurs.tunnel, "TOOLS_DIR", tmp_path / "no-tools")
 
 
 def fake_exe(tmp_path, body):

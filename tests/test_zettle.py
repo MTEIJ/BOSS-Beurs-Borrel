@@ -30,7 +30,7 @@ def product(uuid, name, cents, category="Bar", variants=None):
         if c is not None:
             v["price"] = {"amount": c, "currencyId": "EUR"}
         vs.append(v)
-    return {"uuid": uuid, "name": name, "variants": vs, "vatPercentage": "21",
+    return {"uuid": uuid, "name": name, "variants": vs, "vatPercentage": "21", "etag": f"E{uuid}0",
             "category": {"uuid": f"c-{category}", "name": category} if category else None}
 
 
@@ -66,12 +66,19 @@ class FakeZettle:
             if self.fail_puts:
                 return httpx.Response(500, text="boom")
             uuid = path.rsplit("/", 1)[1]
+            # like the real API: If-Match with the current etag is required
+            im = req.headers.get("if-match")
+            if not im:
+                return httpx.Response(428, json={"errorType": "MISSING_ETAG"})
+            if im.strip('"') != self.products[uuid]["etag"]:
+                return httpx.Response(412, json={"errorType": "ETAG_MISMATCH"})
             body = json.loads(req.content)
             assert set(body) == {"variants"}
             self.puts.append((uuid, body))
             # JSON merge patch: arrays replaced whole; null removes a field
             self.products[uuid]["variants"] = [{k: val for k, val in v.items() if val is not None}
                                                for v in body["variants"]]
+            self.products[uuid]["etag"] = f"E{uuid}{len(self.puts)}"
             return httpx.Response(204)
         return httpx.Response(404)
 
@@ -214,6 +221,19 @@ def test_poll_counts_variants(setup):
     run(go())
 
 
+def test_stale_etag_is_retried(setup):
+    cfg, fake, market, bridge, tmp = setup
+
+    async def go():
+        items = await bridge.setup()
+        product = dict(fake.products["p1"])
+        fake.products["p1"]["etag"] = "changed-by-someone-else"
+        await bridge.client.set_variant_prices(product, {"v-p1-0": 175}, "EUR")
+        assert fake.price("p1") == 175
+
+    run(go())
+
+
 def test_failed_push_is_reported_not_fatal(setup):
     cfg, fake, market, bridge, tmp = setup
 
@@ -224,5 +244,20 @@ def test_failed_push_is_reported_not_fatal(setup):
             await bridge.push_prices({items[0].id: 1.9})
         fake.fail_puts = False
         assert await bridge.restore() is True
+
+    run(go())
+
+
+def test_floor_never_below_cost(setup):
+    cfg, fake, market, bridge, tmp = setup
+    fake.products["p3"]["variants"][0]["costPrice"] = {"amount": 90, "currencyId": "EUR"}
+
+    async def go():
+        items = await bridge.setup()
+        fris = next(d for d in items if d.name == "Fris")
+        assert fris.floor == 0.90 and fris.cost == 0.90
+        cfg.market.defaults.floor_at_cost = False
+        items = await bridge.setup()
+        assert next(d for d in items if d.name == "Fris").floor == 0.75
 
     run(go())
