@@ -258,6 +258,7 @@ class CloudflareTunnel(PinggyTunnel):
     async def _check(self):
         """Don't rely on log wording alone: ask the public URL itself every 20 s."""
         import httpx
+        fails = 0
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as http:
             while True:
                 try:
@@ -265,12 +266,13 @@ class CloudflareTunnel(PinggyTunnel):
                     ok = r.status_code == 200 and "drinks" in r.text
                 except Exception:
                     ok = False
+                fails = 0 if ok else fails + 1
                 if ok:
                     self.url = f"https://{self.hostname}"
                     if self.status != "online":
                         self.connected_at = time.time()
                     self.status = "online"
-                elif self.status == "online":
+                elif self.status == "online" and fails >= 3:  # one hiccup is not an outage
                     self.status = "unreachable - check the route in Cloudflare (must point to localhost:%d)" % self.local_port
                 await asyncio.sleep(20)
 
