@@ -12,6 +12,8 @@ def make(mode="zettle-read", tmp_path=None):
     cfg = load_config(ROOT / "config.example.yaml")
     cfg.mode = mode
     cfg.zettle.category = "Bar"
+    if tmp_path is not None:
+        cfg.base_dir = tmp_path          # keep hidden_items.txt / exports out of the repo
     fake = FakeZettle()
     client = ZettleClient(fake_key(), http=httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)))
     main, public = create_apps(cfg, zettle_client=client, backup_dir=tmp_path, enable_tunnel=False, tick_seconds=0.05)
@@ -42,3 +44,25 @@ def test_write_mode_close_restores(tmp_path):
         r = c.post("/api/admin/stop", headers=pin).json()
         assert r["restored"] is True
         assert fake.price("p1") == 150 and fake.price("p2", 1) == 240
+
+
+def test_hide_items_is_saved_and_keeps_normal_price(tmp_path):
+    cfg, fake, main, public = make("zettle-write", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        items = c.get("/api/state?all=true").json()["drinks"]
+        wijn = next(d for d in items if d["name"] == "Wijn Rood")
+        c.post("/api/admin/start", headers=pin)
+        assert c.post("/api/admin/visibility", headers=pin, json={"drink_id": wijn["id"], "visible": False}).json()["ok"]
+        names = [d["name"] for d in c.get("/api/state").json()["drinks"]]
+        assert "Wijn Rood" not in names
+        assert "Wijn Rood" in [d["name"] for d in c.get("/api/state?all=true").json()["drinks"]]
+        assert "Wijn Rood" not in [d["name"] for d in TestClient(public).get("/api/state").json()["drinks"]]
+        c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
+        assert fake.price("p2", 0) == 250                  # hidden: never discounted, not even in a crash
+        assert "Wijn Rood" in (tmp_path / "hidden_items.txt").read_text(encoding="utf-8")
+        c.post("/api/admin/stop", headers=pin)
+    # next start: still hidden
+    cfg2, fake2, main2, _ = make("zettle-read", tmp_path)
+    with TestClient(main2) as c:
+        assert "Wijn Rood" not in [d["name"] for d in c.get("/api/state").json()["drinks"]]

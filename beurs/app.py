@@ -42,6 +42,44 @@ class ToggleIn(BaseModel):
     on: bool
 
 
+class VisibleIn(BaseModel):
+    drink_id: str
+    visible: bool
+
+
+HIDDEN_HEADER = """# BOSS Beurs Borrel - items that are NOT on the beurs (one name per line).
+# They don't show on the screens and always keep their normal price.
+# Managed from /admin (the switch per item); you can also edit this file by hand.
+"""
+
+
+def _key(d) -> str:
+    return " ".join((d.zettle_name or d.name).split()).casefold()
+
+
+def load_hidden(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {" ".join(l.split()).casefold() for l in lines if l.strip() and not l.lstrip().startswith("#")}
+
+
+def apply_hidden(market: Market, path: Path) -> None:
+    names = load_hidden(path)
+    for did, s in market.drinks.items():
+        if _key(s.cfg) in names and did not in market.hidden:
+            market.hidden.add(did)
+            s.live = s.shown = s.previous = s.cfg.base
+
+
+def save_hidden(market: Market, path: Path) -> None:
+    # keep names from the file that aren't loaded right now (e.g. other category), plus the current hidden items
+    keep = {n for n in load_hidden(path) if n not in {_key(s.cfg) for s in market.drinks.values()}}
+    names = sorted(keep | {(s.cfg.zettle_name or s.cfg.name) for k, s in market.drinks.items() if k in market.hidden},
+                   key=str.casefold)
+    path.write_text(HIDDEN_HEADER + "".join(n + "\n" for n in names), encoding="utf-8")
+
+
 PRIVATE_FIELDS = ("revenue", "margin", "cost", "normal_revenue", "effect")
 
 
@@ -65,6 +103,7 @@ def create_app(cfg: Config, **kw) -> FastAPI:
 def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backup_dir: Path | None = None,
                 tick_seconds: float = 1.0, enable_tunnel: bool | None = None) -> tuple[FastAPI, FastAPI]:
     market = Market(cfg)
+    hidden_file = cfg.base_dir / "hidden_items.txt"
     state = {"bridge": None, "sim": None, "tunnel": None}
     if enable_tunnel is None:
         enable_tunnel = cfg.tunnel.provider != "none"
@@ -104,12 +143,14 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if cfg.mode == "demo":
+            apply_hidden(market, hidden_file)
             state["sim"] = DemoSimulator(market)
         else:
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
             bridge = ZettleBridge(cfg, market, client, backup_dir)
             items = await bridge.setup()  # raises -> server does not start, nothing was changed
             market.set_drinks(items)
+            apply_hidden(market, hidden_file)
             state["bridge"] = bridge
         task = asyncio.create_task(loop())
         if enable_tunnel:
@@ -179,16 +220,25 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         app.add_api_route(f"/{page}", (lambda p=page: FileResponse(STATIC / f"{p}.html")), methods=["GET"])
 
     # ------------------------------------------------------------------ api
-    def full_state(history: bool = True) -> dict:
-        snap = market.snapshot(include_history=history)
+    def full_state(history: bool = True, include_hidden: bool = False) -> dict:
+        snap = market.snapshot(include_history=history, include_hidden=include_hidden)
         snap["mode"] = cfg.mode
         snap["sync"] = status()
         snap["public"] = state["tunnel"].info() if state["tunnel"] else None
         return snap
 
     @app.get("/api/state")
-    def get_state(history: bool = True):
-        return full_state(history)
+    def get_state(history: bool = True, all: bool = False):
+        return full_state(history, include_hidden=all)
+
+    @app.post("/api/admin/visibility", dependencies=[Depends(require_pin)])
+    async def visibility(body: VisibleIn):
+        if body.drink_id not in market.drinks:
+            raise HTTPException(404, "Unknown item")
+        market.set_visible(body.drink_id, body.visible)
+        save_hidden(market, hidden_file)
+        await push_current()            # write mode: a hidden item goes back to its normal price
+        return {"ok": True, "hidden": len(market.hidden)}
 
     @app.get("/api/admin/info", dependencies=[Depends(require_pin)])
     def admin_info():
@@ -211,6 +261,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             bridge.status.error(f"Reload failed: {e}")
             raise HTTPException(502, str(e))
         market.set_drinks(items)
+        apply_hidden(market, hidden_file)
         return {"ok": True, "items": len(items), "skipped": bridge.skipped}
 
     @app.post("/api/admin/start", dependencies=[Depends(require_pin)])

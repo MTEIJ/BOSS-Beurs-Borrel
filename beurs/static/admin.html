@@ -113,14 +113,18 @@
     </section>
 
     <section>
-      <h2>Tonight</h2>
+      <h2>Items &amp; tonight</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input id="search" placeholder="Search items…" style="flex:1; min-width:180px">
+        <span class="muted" id="onCount"></span>
+      </div>
       <div class="kpis">
         <div class="kpi"><span>Drinks sold</span><b class="num" id="kSold">0</b></div>
         <div class="kpi"><span>Revenue</span><b class="num" id="kRev">€0,00</b></div>
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
       <table style="margin-top:12px">
-        <thead><tr><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">vs original</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
+        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">vs original</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <p class="muted" style="font-size:13px" id="manualNote"></p>
@@ -166,7 +170,8 @@ async function login() {
   try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
   $("login").hidden = true; $("main").hidden = false; loadInfo(); tick();
 }
-$("loginBtn").onclick = login; $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+$("loginBtn").onclick = login;
+document.addEventListener("input", (e) => { if (e.target.id === "search") tick(); }); $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
 $("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value, depth: +$("crashDepth").value }).then(tick);
@@ -195,6 +200,7 @@ $("reloadBtn").onclick = async () => {
   setTimeout(() => $("reloadBtn").textContent = "⟳ Reload items", 4000);
   loadInfo(); tick();
 };
+async function setVisible(id, visible) { await api("/api/admin/visibility", { drink_id: id, visible }); document.activeElement.blur(); tick(); }
 async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
 
 let pnlHist = [], pnlFull = 0;
@@ -247,7 +253,7 @@ async function loadInfo() {
 
 async function tick() {
   const full = Date.now() - pnlFull > 60000; if (full) pnlFull = Date.now();
-  let s; try { s = await (await fetch(`/api/state?history=${full}`, { cache: "no-store" })).json(); } catch (e) { return; }
+  let s; try { s = await (await fetch(`/api/state?history=${full}&all=true`, { cache: "no-store" })).json(); } catch (e) { return; }
   $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
   $("statusText").textContent = s.crash ? "Crash" : s.running ? "Market open" : "Closed";
   $("startBtn").disabled = s.running; $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
@@ -278,7 +284,12 @@ async function tick() {
   const manual = true;
   $("manualNote").textContent = s.mode === "demo" ? "Manual buttons simulate a sale." :
     "Sales come in from Zettle automatically. Use −1 / +1 only to correct the count.";
-  $("rows").innerHTML = s.drinks.map(d => `<tr>
+  const q = $("search").value.trim().toLowerCase();
+  const on = s.drinks.filter(d => !d.hidden).length;
+  $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs · switched-off items keep their normal price · saved in hidden_items.txt`;
+  if (document.activeElement && document.activeElement.classList.contains("vis")) return;   // don't redraw under the cursor
+  $("rows").innerHTML = s.drinks.filter(d => !q || (d.name + " " + d.symbol).toLowerCase().includes(q)).map(d => `<tr style="${d.hidden ? "opacity:.42" : ""}">
+    <td><input type="checkbox" class="vis" ${d.hidden ? "" : "checked"} onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
     <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
     <td class="r num muted">${eur(d.floor)}–${eur(d.ceiling)}</td><td class="r num">${d.sold.toFixed(0)}</td>
     <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.effect > 0.004 ? "up" : d.effect < -0.004 ? "down" : ""}">${d.effect > 0 ? "+" : ""}${eur(d.effect)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>

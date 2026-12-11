@@ -15,3 +15,5 @@ __pycache__/
 # CSV exports and cached product photos
 exports/
 cache/
+# your own list of items that are off the beurs
+hidden_items.txt

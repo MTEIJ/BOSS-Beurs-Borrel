@@ -105,6 +105,7 @@ class Market:
             for d, sym in zip(drinks, symbols)
         }
         self.index_ticks.clear()
+        self.hidden = set()
 
     # ------------------------------------------------------------------ helpers
     def _round(self, d: DrinkConfig, x: float) -> float:
@@ -126,6 +127,8 @@ class Market:
         changed = False
         for did, p in prices.items():
             s = self.drinks[did]
+            if did in self.hidden:
+                p = s.cfg.base          # hidden items never move
             if abs(s.shown - p) > 1e-9:
                 s.previous = s.shown
                 s.shown = p
@@ -142,10 +145,27 @@ class Market:
             self.version += 1
         return changed
 
+    # ------------------------------------------------------------------ hidden items
+    def visible(self) -> list[DrinkState]:
+        return [s for k, s in self.drinks.items() if k not in self.hidden]
+
+    def set_visible(self, drink_id: str, visible: bool) -> None:
+        """Hidden items leave the screens and stay at their original price."""
+        s = self.drinks[drink_id]
+        if visible:
+            self.hidden.discard(drink_id)
+        else:
+            self.hidden.add(drink_id)
+            s.live, s.wiggle = s.cfg.base, 0.0
+        self._set_shown(self.clock(), {drink_id: s.cfg.base if not visible else self._round(s.cfg, s.live)})
+        self.version += 1
+        self._log("info", f"{s.cfg.name} {'back on' if visible else 'taken off'} the beurs", self.clock())
+
     def _index(self, attr: str) -> float:
-        if not self.drinks:
+        vis = self.visible()
+        if not vis:
             return 1000.0
-        return 1000 * sum(getattr(s, attr) / s.cfg.base for s in self.drinks.values()) / len(self.drinks)
+        return 1000 * sum(getattr(s, attr) / s.cfg.base for s in vis) / len(vis)
 
     def _sample(self, now: float, force: bool = False) -> None:
         if not force and now - self.last_sample < SAMPLE_SECONDS:
@@ -160,9 +180,10 @@ class Market:
         return self._clamp(s.cfg, s.live + s.wiggle)
 
     def _index_indicative(self) -> float:
-        if not self.drinks:
+        vis = self.visible()
+        if not vis:
             return 1000.0
-        return 1000 * sum(self.indicative(s) / s.cfg.base for s in self.drinks.values()) / len(self.drinks)
+        return 1000 * sum(self.indicative(s) / s.cfg.base for s in vis) / len(vis)
 
     @property
     def in_crash(self) -> bool:
@@ -258,9 +279,9 @@ class Market:
         if not self.running:
             return
         self._check_guard(now)
-        if not self.in_crash:
+        if not self.in_crash and drink_id not in self.hidden:
             s.live = self._clamp(s.cfg, s.live + s.cfg.step * qty)
-            others = [o for o in self.drinks.values() if o is not s]
+            others = [o for o in self.visible() if o is not s]
             for o in others:
                 # the "rise" is shared out over the other drinks
                 drop = self.m.cross_effect * o.cfg.step * qty / len(others)
@@ -359,7 +380,7 @@ class Market:
         return False
 
     # ------------------------------------------------------------------ output
-    def snapshot(self, include_history: bool = True) -> dict:
+    def snapshot(self, include_history: bool = True, include_hidden: bool = False) -> dict:
         now = self.clock()
         rs = self.m.round_seconds
         next_round = None
@@ -367,6 +388,8 @@ class Market:
             next_round = max(0.0, self.round_started + rs - now)
         drinks = []
         for did, s in self.drinks.items():
+            if did in self.hidden and not include_hidden:
+                continue
             d = s.cfg
             item = {
                 "id": did,
@@ -375,6 +398,7 @@ class Market:
                 "price": s.shown,
                 "indicative": round(s.shown if self.in_crash else self.indicative(s), 2),
                 "image": f"/img/{did}" if d.image else None,
+                "hidden": did in self.hidden,
                 "high": s.high,
                 "low": s.low,
                 "previous": s.previous,
