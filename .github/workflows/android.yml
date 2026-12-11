@@ -1,7 +1,8 @@
 name: Android app (BOSS Beurs Kassa)
 
-# Builds the till app for the Android tablet. Download the APK from the run's
-# "Artifacts" section (Actions tab) and install it on the tablet.
+# Builds the till app for the Android tablet and publishes it as a GitHub Release
+# with the APK attached. Latest version: <repo>/releases/latest
+# (on the tablet: open that page, tap the .apk, install).
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   ZETTLE_CLIENT_ID       - Client ID of the "Payments SDK for Android" app on developer.zettle.com
 #   ZETTLE_PACKAGES_TOKEN  - GitHub personal access token (classic) with only read:packages
@@ -11,6 +12,9 @@ on:
   push:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: write        # needed to create the release
 
 jobs:
   build:
@@ -51,3 +55,18 @@ jobs:
         with:
           name: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}
           path: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kassa-v1.0.${{ github.run_number }}
+          name: BOSS Beurs Kassa 1.0.${{ github.run_number }}
+          make_latest: "true"
+          body: |
+            Till app for the bar tablet (Zettle card reader).
+
+            **Install:** download the .apk below on the tablet, tap it, allow "install from this source" once, then Install.
+            A new version installs over the old one and keeps the Zettle login and laptop address.
+
+            Built from commit ${{ github.sha }}.
+          files: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk
