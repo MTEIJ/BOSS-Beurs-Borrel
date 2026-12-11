@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Kassa - BOSS Beurs</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  html, body { height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { font-size: 16px; }
+  .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--boss); }
+  header img { height: 36px; border-radius: 3px; }
+  header h1 { margin: 0; font-family: var(--serif); font-size: 21px; }
+  header .sp { flex: 1; }
+  header .rnd { color: #f1d3d9; font-size: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.28); font-size: 13px; font-weight: 700; border: 0; color: #fff; }
+  .chip.ok { background: rgba(47,212,122,.22); } .chip.bad { background: rgba(255,77,94,.3); }
+  .iconbtn { background: rgba(0,0,0,.28); border: 0; color: #fff; border-radius: 10px; font-size: 20px; width: 42px; height: 38px; }
+  main { display: grid; grid-template-columns: 1fr 390px; min-height: 0; }
+  .shop { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .tabs { display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line-2, rgba(255,255,255,.14)); background: var(--panel); color: var(--text); font-weight: 700; font-size: 15px; }
+  .tab.on { background: var(--gold); color: #1a0d00; border-color: var(--gold); }
+  .grid { overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
+  .tile { position: relative; display: grid; grid-template-rows: 70px auto auto; gap: 4px; padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid rgba(255,255,255,.08); text-align: left; color: var(--text); }
+  .tile:active { transform: scale(.97); background: #2a161b; }
+  .tile img, .tile .ph { width: 70px; height: 70px; border-radius: 10px; object-fit: cover; background: #2a161b; display: grid; place-items: center; font-family: var(--mono); font-weight: 800; color: var(--gold); font-size: 20px; }
+  .tile .nm { font-weight: 700; font-size: 15px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.4em; }
+  .tile .pr { font-family: var(--mono); font-weight: 800; font-size: 22px; display: flex; align-items: baseline; gap: 6px; }
+  .tile .tr { font-size: 13px; }
+  .tile .cnt { position: absolute; top: 8px; right: 8px; min-width: 28px; height: 28px; border-radius: 999px; background: var(--gold); color: #1a0d00; font-weight: 900; display: none; place-items: center; padding: 0 6px; }
+  .tile.in .cnt { display: grid; }
+  .tile .free { position: absolute; top: 8px; right: 8px; background: var(--gold); color: #1a0d00; font-size: 11px; font-weight: 900; padding: 3px 7px; border-radius: 6px; }
+  .tile.in .free { display: none; }
+  .cart { display: grid; grid-template-rows: auto 1fr auto; border-left: 1px solid var(--line); background: #0f0709; min-height: 0; }
+  .cart h2 { margin: 0; padding: 12px 14px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .lines { overflow-y: auto; padding: 0 10px; }
+  .line { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  .line .n { font-weight: 700; } .line .u { color: var(--muted); font-size: 13px; font-family: var(--mono); }
+  .line .u.chg { color: var(--gold); }
+  .qty { display: flex; align-items: center; gap: 6px; }
+  .qty button { width: 38px; height: 38px; border-radius: 10px; border: 0; background: #2a161b; color: #fff; font-size: 22px; font-weight: 800; }
+  .qty b { min-width: 22px; text-align: center; font-family: var(--mono); font-size: 17px; }
+  .line .lt { font-family: var(--mono); font-weight: 800; min-width: 64px; text-align: right; }
+  .empty { color: var(--muted); padding: 30px 10px; text-align: center; }
+  .pay { padding: 12px 14px 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+  .tot { display: flex; justify-content: space-between; align-items: baseline; }
+  .tot span { color: var(--muted); } .tot b { font-family: var(--mono); font-size: 34px; }
+  .btns { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .big { border: 0; border-radius: 14px; padding: 16px; font-size: 20px; font-weight: 800; color: #fff; }
+  .card { background: #1f8f55; } .cash { background: #3a2329; font-size: 17px; } .clear { background: transparent; color: var(--muted); font-size: 14px; padding: 6px; }
+  .big:disabled { opacity: .35; }
+  .recent { font-size: 12px; color: var(--muted); max-height: 92px; overflow-y: auto; }
+  .recent div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .ov { position: fixed; inset: 0; background: rgba(8,3,5,.9); display: none; place-items: center; z-index: 20; text-align: center; }
+  .ov.show { display: grid; }
+  .ov .box { max-width: 560px; padding: 30px; }
+  .ov .em { font-size: 64px; } .ov h3 { font-size: 30px; margin: 10px 0; } .ov p { color: var(--muted); font-size: 18px; }
+  .ov .amt { font-family: var(--mono); font-size: 48px; font-weight: 800; color: var(--gold); }
+  .ov button { margin-top: 18px; }
+  .menu { position: fixed; top: 54px; right: 10px; background: var(--panel); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 6px; display: none; z-index: 15; min-width: 240px; }
+  .menu.show { display: grid; }
+  .menu button { text-align: left; background: transparent; border: 0; color: var(--text); padding: 12px 14px; font-size: 16px; border-radius: 8px; }
+  .menu button:active { background: #2a161b; }
+  #login { display: grid; place-items: center; height: 100vh; text-align: center; }
+  #login input { font-size: 26px; text-align: center; letter-spacing: .3em; padding: 12px; border-radius: 12px; border: 1px solid #555; background: #1b0e12; color: #fff; width: 220px; margin: 14px 0; }
+  .closedbar { background: rgba(243,201,105,.15); color: var(--gold); text-align: center; font-size: 13px; padding: 4px; display: none; }
+  .closed .closedbar { display: block; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <div><img src="/static/logo.png" alt="" style="height:70px"><h2>BOSS Beurs Kassa</h2>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><br>
+  <button class="big card" id="loginBtn" style="width:220px">Open</button><p class="muted" id="loginErr"></p></div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header>
+    <img src="/static/logo.png" alt=""><h1>Kassa</h1>
+    <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span>
+    <span class="rnd num" id="rnd"></span>
+    <span class="sp"></span>
+    <button class="chip" id="zettle" hidden></button>
+    <button class="iconbtn" id="menuBtn">⋮</button>
+  </header>
+  <main>
+    <section class="shop">
+      <div><div class="closedbar">Market closed - normal prices</div><div class="tabs" id="tabs"></div></div>
+      <div class="grid" id="grid"></div>
+    </section>
+    <aside class="cart">
+      <h2><span>Order</span><span id="cnt"></span></h2>
+      <div class="lines" id="lines"></div>
+      <div class="pay">
+        <div class="tot"><span>Total</span><b id="total">€0,00</b></div>
+        <div class="btns"><button class="big card" id="payCard">💳 Pay by card</button><button class="big cash" id="payCash">💶 Cash</button></div>
+        <button class="big clear" id="clear">✕ Clear order</button>
+        <div class="recent" id="recent"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="menu" id="menu">
+  <button data-a="reader">🔌 Card reader settings</button>
+  <button data-a="zlogin">🔑 Log in to Zettle</button>
+  <button data-a="zlogout">🚪 Log out of Zettle</button>
+  <button data-a="server">🖥️ Change laptop address</button>
+  <button data-a="fs">⛶ Full screen</button>
+  <button data-a="lock">🔒 Lock (ask PIN again)</button>
+</div>
+
+<div class="ov" id="ov"><div class="box"><div class="em" id="ovEm"></div><h3 id="ovTitle"></h3><div class="amt num" id="ovAmt"></div><p id="ovText"></p><button class="big cash" id="ovBtn" hidden>OK</button></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const eur = (x) => "€" + (+x).toFixed(2).replace(".", ",");
+const cents = (c) => eur(c / 100);
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const APP = !!(window.Kassa && Kassa.isApp && Kassa.isApp());
+const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { localStorage.removeItem(k); } catch (e) {} } };
+let PIN = store.get("beursPosPin", ""), S = null, tab = "All", cart = new Map(), busy = false, gridKey = "";
+
+/* ---------- PIN ---------- */
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 401) { lock("Wrong PIN"); throw new Error("Wrong PIN"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || `error ${r.status}`);
+  return j;
+}
+function lock(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; $("pin").value = ""; }
+async function unlock() {
+  PIN = $("pin").value;
+  const r = await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } });
+  if (!r.ok) { $("loginErr").textContent = "Wrong PIN"; return; }
+  store.set("beursPosPin", PIN); $("login").hidden = true; $("app").hidden = false; tick(); recent(); retryUnbooked();
+}
+$("loginBtn").onclick = unlock; $("pin").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+
+/* ---------- items ---------- */
+function cats() { const c = []; S.drinks.forEach(d => { if (!c.includes(d.category)) c.push(d.category); }); return c; }
+function renderTabs() {
+  const list = ["All", ...cats()]; if (!list.includes(tab)) tab = "All";
+  const key = list.join("|") + tab;
+  if ($("tabs").dataset.key === key) return; $("tabs").dataset.key = key;
+  $("tabs").innerHTML = list.map(c => `<button class="tab ${c === tab ? "on" : ""}" data-tab="${c.replace(/"/g, "&quot;")}">${c}</button>`).join("");
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) { tab = b.dataset.tab; renderTabs(); render(); } });
+function renderGrid() {
+  const list = S.drinks.filter(d => tab === "All" || d.category === tab);
+  const key = tab + ":" + list.map(d => d.id).join();
+  if (key !== gridKey) {
+    gridKey = key;
+    $("grid").innerHTML = list.map(d => `<button class="tile" data-id="${d.id}">
+      ${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph">${d.symbol.slice(0, 2)}</span>`}
+      <span class="nm">${d.name}</span><span class="pr"><span data-p></span><span class="tr" data-t></span></span>
+      <span class="cnt" data-c></span>${d.fixed === 0 ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+  }
+  list.forEach(d => {
+    const t = $("grid").querySelector(`[data-id="${d.id}"]`); if (!t) return;
+    t.querySelector("[data-p]").textContent = eur(d.price);
+    const tr = t.querySelector("[data-t]"); tr.className = "tr " + d.trend; tr.textContent = d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : "";
+    const n = cart.get(d.id) || 0; t.classList.toggle("in", n > 0); t.querySelector("[data-c]").textContent = n;
+  });
+}
+$("grid").addEventListener("click", e => { const t = e.target.closest(".tile"); if (!t || busy) return; cart.set(t.dataset.id, (cart.get(t.dataset.id) || 0) + 1); render(); });
+
+/* ---------- cart ---------- */
+function cartLines() {
+  const by = Object.fromEntries((S ? S.drinks : []).map(d => [d.id, d]));
+  return [...cart.entries()].filter(([id]) => by[id]).map(([id, qty]) => ({ d: by[id], qty }));
+}
+function renderCart() {
+  for (const id of [...cart.keys()]) if (S && !S.drinks.find(d => d.id === id)) cart.delete(id);   // item taken off the beurs
+  const lines = cartLines();
+  const total = lines.reduce((a, l) => a + Math.round(l.d.price * 100) * l.qty, 0);
+  $("total").textContent = cents(total);
+  $("cnt").textContent = lines.length ? `${lines.reduce((a, l) => a + l.qty, 0)} items` : "";
+  $("lines").innerHTML = lines.length ? lines.map(l => `<div class="line"><div><div class="n">${l.d.name}</div><div class="u">${eur(l.d.price)} each</div></div>
+      <div class="qty"><button data-q="-1" data-id="${l.d.id}">−</button><b>${l.qty}</b><button data-q="1" data-id="${l.d.id}">+</button></div>
+      <div class="lt">${eur(l.d.price * l.qty)}</div></div>`).join("") : `<div class="empty">Tap a drink to add it</div>`;
+  $("payCard").disabled = !lines.length || busy || !APP; $("payCash").disabled = !lines.length || busy;
+  $("payCard").title = APP ? "" : "Card payments only work in the BOSS Beurs Kassa app on the tablet";
+}
+$("lines").addEventListener("click", e => {
+  const b = e.target.closest("button[data-q]"); if (!b || busy) return;
+  const n = (cart.get(b.dataset.id) || 0) + (+b.dataset.q); if (n <= 0) cart.delete(b.dataset.id); else cart.set(b.dataset.id, Math.min(99, n)); render();
+});
+$("clear").onclick = () => { if (!busy) { cart.clear(); render(); } };
+
+/* ---------- paying ---------- */
+function overlay(em, title, amt, text, btn) {
+  $("ov").classList.add("show"); $("ovEm").textContent = em; $("ovTitle").textContent = title; $("ovAmt").textContent = amt || "";
+  $("ovText").textContent = text || ""; $("ovBtn").hidden = !btn;
+}
+$("ovBtn").onclick = () => $("ov").classList.remove("show");
+function done(q, method) {
+  cart.clear(); busy = false; render(); recent();
+  overlay("✅", method === "card" ? "Paid by card" : "Cash - booked", cents(q.total), q.lines.map(l => `${l.qty}× ${l.name}`).join(", "));
+  setTimeout(() => $("ov").classList.remove("show"), 2200);
+}
+async function quote() { return post("/api/pos/quote", { lines: [...cart.entries()].map(([drink_id, qty]) => ({ drink_id, qty })) }); }
+$("payCash").onclick = async () => {
+  if (busy) return; busy = true; render();
+  try { const q = await quote(); await post("/api/pos/complete", { quote_id: q.id, method: "cash" }); done(q, "cash"); }
+  catch (e) { busy = false; render(); overlay("⚠️", "Not booked", "", e.message, true); }
+};
+let current = null;
+$("payCard").onclick = async () => {
+  if (busy || !APP) return;
+  if (!Kassa.isLoggedIn()) { overlay("🔑", "Log in to Zettle first", "", "Use the Zettle button at the top, then try again.", true); return; }
+  busy = true; render();
+  try {
+    current = await quote();
+    overlay("💳", "Follow the card reader", cents(current.total), "Prices are locked for this order.");
+    Kassa.charge(current.total, current.id);
+  } catch (e) { busy = false; current = null; render(); overlay("⚠️", "Could not start the payment", "", e.message, true); }
+};
+// called by the Android app when the card payment is finished
+window.kassaResult = async (r) => {
+  const q = current; current = null;
+  if (!q || r.reference !== q.id) { busy = false; render(); return; }
+  if (r.status === "completed") {
+    const body = { quote_id: q.id, method: "card", amount: r.amount, zettle_reference: r.zettleReference || q.id, details: r.details || "" };
+    overlay("✅", "Paid - booking…", cents(q.total));
+    if (await bookWithRetry(body)) done(q, "card");
+    else { busy = false; render(); overlay("⚠️", "Paid, but not booked yet", cents(q.total), "The laptop could not be reached. It will be booked automatically when the connection is back. Do NOT charge again.", true); }
+  } else {
+    post("/api/pos/cancel", { quote_id: q.id, reason: r.reason || r.status }).catch(() => {});
+    busy = false; render();
+    overlay(r.status === "cancelled" ? "↩️" : "❌", r.status === "cancelled" ? "Payment cancelled" : "Payment failed", cents(q.total),
+            r.status === "cancelled" ? "Nothing was charged. The order is still here." : (r.reason || "") + " - nothing was booked. The order is still here.", true);
+  }
+};
+// a card payment that went through must never get lost: keep it until the laptop has it
+async function bookWithRetry(body) {
+  for (let i = 0; i < 5; i++) { try { await post("/api/pos/complete", body); return true; } catch (e) { if (e.message.startsWith("Unknown")) break; await new Promise(r => setTimeout(r, 1500)); } }
+  const q = JSON.parse(store.get("unbooked", "[]")); q.push(body); store.set("unbooked", JSON.stringify(q)); return false;
+}
+async function retryUnbooked() {
+  const q = JSON.parse(store.get("unbooked", "[]")); if (!q.length) return;
+  const left = [];
+  for (const b of q) { try { await post("/api/pos/complete", b); } catch (e) { left.push(b); } }
+  if (left.length) store.set("unbooked", JSON.stringify(left)); else store.del("unbooked");
+}
+setInterval(retryUnbooked, 20000);
+
+/* ---------- top bar, menu ---------- */
+function renderTop() {
+  $("status").className = "pill " + (S.crash ? "crash" : S.running ? "" : "closed");
+  $("statusText").textContent = S.crash ? "Crash" : S.running ? "Open" : "Closed";
+  document.body.classList.toggle("closed", !S.running);
+  $("rnd").textContent = S.crash ? `crash ${fmtTime(S.crash_left)}` : S.next_round_in != null ? `new prices in ${fmtTime(S.next_round_in)}` : "";
+  if (APP) {
+    const ok = Kassa.isLoggedIn(); $("zettle").hidden = false;
+    $("zettle").className = "chip " + (ok ? "ok" : "bad"); $("zettle").textContent = ok ? "💳 Zettle ready" : "🔑 Log in to Zettle";
+  }
+}
+$("zettle").onclick = () => { if (APP && !Kassa.isLoggedIn()) Kassa.login(); else if (APP) Kassa.readerSettings(); };
+$("menuBtn").onclick = (e) => { e.stopPropagation(); $("menu").classList.toggle("show"); };
+document.addEventListener("click", () => $("menu").classList.remove("show"));
+$("menu").addEventListener("click", e => {
+  const a = e.target.dataset.a; if (!a) return;
+  if (a === "reader") APP ? Kassa.readerSettings() : alertBox("Only in the tablet app.");
+  if (a === "zlogin") APP ? Kassa.login() : alertBox("Only in the tablet app.");
+  if (a === "zlogout") APP && Kassa.logout();
+  if (a === "server") APP ? Kassa.changeServer() : alertBox("Only in the tablet app.");
+  if (a === "fs") { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); }
+  if (a === "lock") { store.del("beursPosPin"); PIN = ""; lock(); }
+});
+function alertBox(t) { overlay("ℹ️", t, "", "", true); }
+async function recent() {
+  try {
+    const r = await (await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } })).json();
+    $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "💳" : "💶"} ${p.items}</span><b class="num">${cents(p.total)}</b></div>`).join("");
+  } catch (e) {}
+}
+
+/* ---------- loop ---------- */
+function render() { if (!S) return; renderTop(); renderTabs(); renderGrid(); renderCart(); }
+async function tick() {
+  try { S = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); render(); } catch (e) {}
+}
+if (PIN) { $("app").hidden = false; tick(); recent(); retryUnbooked(); fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } }).then(r => { if (!r.ok) lock(); }); }
+else lock();
+setInterval(() => { if (!$("app").hidden) tick(); }, 1000);
+setInterval(() => { if (!$("app").hidden) recent(); }, 8000);
+</script>
+</body>
+</html>

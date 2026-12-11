@@ -57,6 +57,28 @@ class ItemIn(BaseModel):
     category: str | None = None
 
 
+class PosLine(BaseModel):
+    drink_id: str
+    qty: int
+
+
+class QuoteIn(BaseModel):
+    lines: list[PosLine]
+
+
+class CompleteIn(BaseModel):
+    quote_id: str
+    method: str                     # "card" or "cash"
+    amount: int | None = None       # cents actually charged (card)
+    zettle_reference: str = ""
+    details: str = ""
+
+
+class CancelIn(BaseModel):
+    quote_id: str
+    reason: str = ""
+
+
 class SettingsIn(BaseModel):
     round_seconds: int | None = None
     crash_depth_pct: float | None = None     # 15 = -15%; 100 = to the floor
@@ -293,7 +315,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def index():
         return RedirectResponse("/ticker")
 
-    for page in ("ticker", "admin", "bar"):
+    for page in ("ticker", "admin", "pos"):
         app.add_api_route(f"/{page}", (lambda p=page: FileResponse(STATIC / f"{p}.html")), methods=["GET"])
 
     # ------------------------------------------------------------------ api
@@ -370,6 +392,63 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                     pass
             path.write_text(text, encoding="utf-8")
         return {"ok": True, **get_settings()}
+
+    # ------------------------------------------------------------------ till (POS)
+    # The Android app "BOSS Beurs Kassa" shows /pos and takes card payments with the Zettle SDK.
+    # Flow: quote (prices locked) -> card payment on the reader -> complete (sales booked).
+    quotes: dict[str, dict] = {}
+    pos_log: list[dict] = []
+
+    @app.post("/api/pos/quote", dependencies=[Depends(require_pin)])
+    def pos_quote(body: QuoteIn):
+        lines = []
+        for l in body.lines:
+            s = market.drinks.get(l.drink_id)
+            if not s or l.drink_id in market.hidden:
+                raise HTTPException(400, "An item in the cart is no longer on the beurs - remove it")
+            if not 1 <= l.qty <= 99:
+                raise HTTPException(400, "Quantity must be 1 - 99")
+            lines.append({"drink_id": l.drink_id, "name": s.cfg.name, "qty": l.qty, "price": round(s.shown, 2)})
+        if not lines:
+            raise HTTPException(400, "The cart is empty")
+        total = sum(int(round(x["price"] * 100)) * x["qty"] for x in lines)
+        now = time.time()
+        for k in [k for k, q in quotes.items() if now - q["created"] > 3600]:
+            quotes.pop(k, None)
+        qid = time.strftime("BOSS-%Y%m%d-%H%M%S-") + hashlib.sha1(f"{now}{len(quotes)}".encode()).hexdigest()[:6]
+        quotes[qid] = {"id": qid, "lines": lines, "total": total, "created": now, "status": "open"}
+        return quotes[qid]
+
+    @app.post("/api/pos/complete", dependencies=[Depends(require_pin)])
+    def pos_complete(body: CompleteIn):
+        q = quotes.get(body.quote_id)
+        if not q:
+            raise HTTPException(404, "Unknown payment - it was not booked. Check the Zettle app/report.")
+        if q["status"] == "completed":
+            return {"ok": True, "already": True, "quote": q}      # same result sent twice: book once
+        if body.method not in ("card", "cash"):
+            raise HTTPException(400, "method must be card or cash")
+        if body.method == "card" and body.amount is not None and body.amount != q["total"]:
+            log.warning("Card amount %s differs from quote total %s (%s)", body.amount, q["total"], q["id"])
+        ref = body.zettle_reference or q["id"]
+        for l in q["lines"]:
+            market.record_sale(l["drink_id"], l["qty"], unit_price=l["price"], source=body.method, ref=ref)
+        q.update(status="completed", method=body.method, completed=time.time(), details=body.details[:1500])
+        pos_log.insert(0, {"t": q["completed"], "id": q["id"], "method": body.method, "total": q["total"],
+                           "items": ", ".join(f'{l["qty"]}x {l["name"]}' for l in q["lines"])})
+        del pos_log[50:]
+        return {"ok": True, "quote": q}
+
+    @app.post("/api/pos/cancel", dependencies=[Depends(require_pin)])
+    def pos_cancel(body: CancelIn):
+        q = quotes.get(body.quote_id)
+        if q and q["status"] == "open":
+            q.update(status="cancelled", reason=body.reason[:200])
+        return {"ok": True}
+
+    @app.get("/api/pos/recent", dependencies=[Depends(require_pin)])
+    def pos_recent():
+        return {"payments": pos_log[:15]}
 
     @app.post("/api/admin/category_visibility", dependencies=[Depends(require_pin)])
     async def category_visibility(body: dict):
@@ -498,7 +577,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def p_index():
         return RedirectResponse("/ticker")
 
-    for page in ("ticker", "bar"):
+    for page in ("ticker",):
         public.add_api_route(f"/{page}", (lambda p=page: FileResponse(STATIC / f"{p}.html")), methods=["GET"])
 
     public.add_api_route("/qr.svg", qr_svg, methods=["GET"])

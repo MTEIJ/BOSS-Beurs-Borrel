@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kassa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/boss</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+    <color name="boss">#7B1F2D</color>
+    <color name="bg">#0B0608</color>
+</resources>

@@ -56,7 +56,7 @@ async def main(config_path: Path) -> int:
   ==============================================
    Admin (keep private)  http://{ip}:{s.port}/admin
    TV ticker (local)     http://{ip}:{s.port}/ticker
-   Bar price list        http://{ip}:{s.port}/bar
+   Till (tablet app)     http://{ip}:{s.port}   <- type this address in the BOSS Beurs Kassa app
    Public link           {('shown in /admin once ' + cfg.tunnel.provider + ' is connected') if cfg.tunnel.provider != 'none' else 'off (tunnel.provider: none)'}
 
    Admin PIN: {s.admin_pin}

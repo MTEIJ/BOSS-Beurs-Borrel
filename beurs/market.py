@@ -307,7 +307,8 @@ class Market:
         self._log("info", "Crash over - trading resumes", now)
 
     # ------------------------------------------------------------------ demand
-    def record_sale(self, drink_id: str, qty: float = 1, unit_price: float | None = None, source: str = "manual") -> None:
+    def record_sale(self, drink_id: str, qty: float = 1, unit_price: float | None = None, source: str = "manual",
+                    ref: str = "") -> None:
         s = self.drinks[drink_id]
         price = s.shown if unit_price is None else unit_price
         s.sold += qty
@@ -319,7 +320,7 @@ class Market:
         now = self.clock()
         self.sales.append({"t": now, "id": drink_id, "symbol": s.symbol, "name": s.cfg.name, "qty": qty,
                            "price": round(price, 2), "original": s.cfg.base, "cost": s.cfg.cost,
-                           "crash": self.in_crash, "source": source})
+                           "crash": self.in_crash, "source": source, "ref": ref})
         if not self.running:
             return
         self._check_guard(now)

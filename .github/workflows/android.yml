@@ -1,0 +1,53 @@
+name: Android app (BOSS Beurs Kassa)
+
+# Builds the till app for the Android tablet. Download the APK from the run's
+# "Artifacts" section (Actions tab) and install it on the tablet.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   ZETTLE_CLIENT_ID       - Client ID of the "Payments SDK for Android" app on developer.zettle.com
+#   ZETTLE_PACKAGES_TOKEN  - GitHub personal access token (classic) with only read:packages
+#                            (Zettle publishes its SDK on GitHub Packages, which requires a token)
+
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          ZETTLE_CLIENT_ID: ${{ secrets.ZETTLE_CLIENT_ID }}
+          ZETTLE_PACKAGES_TOKEN: ${{ secrets.ZETTLE_PACKAGES_TOKEN }}
+        run: |
+          if [ -z "$ZETTLE_CLIENT_ID" ] || [ -z "$ZETTLE_PACKAGES_TOKEN" ]; then
+            echo "::error::Add the repository secrets ZETTLE_CLIENT_ID and ZETTLE_PACKAGES_TOKEN (see the top of .github/workflows/android.yml)"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.0"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          ZETTLE_CLIENT_ID: ${{ secrets.ZETTLE_CLIENT_ID }}
+          ZETTLE_PACKAGES_TOKEN: ${{ secrets.ZETTLE_PACKAGES_TOKEN }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}
+          path: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk

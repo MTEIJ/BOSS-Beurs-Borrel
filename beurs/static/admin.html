@@ -72,7 +72,7 @@
 </div>
 
 <div id="main" hidden>
-  <header><img src="/static/logo.png" alt=""><h1>Beurs admin</h1><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+  <header><img src="/static/logo.png" alt=""><h1>Beurs admin</h1><button class="btn small" id="fsBtn" title="Full screen" style="background:rgba(0,0,0,.3)">⛶ Full screen</button><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
   <div class="wrap">
     <section>
       <h2>Market</h2>
@@ -157,7 +157,7 @@
     <section>
       <h2>Screens</h2>
       <div class="row">
-        <a href="/ticker" target="_blank">TV ticker</a> · <a href="/bar" target="_blank">Bar price list</a>
+        <a href="/ticker" target="_blank">TV ticker</a> · <a href="/pos" target="_blank">Till (Kassa)</a>
       </div>
       <p class="muted" style="font-size:13px">On the TV: open the ticker, press F11 for full screen, click "Enable sound" once for the crash siren.</p>
     </section>
@@ -195,6 +195,13 @@ async function login() {
   $("login").hidden = true; $("main").hidden = false; loadInfo(); loadSettings(); tick();
 }
 $("loginBtn").onclick = login;
+$("fsBtn").onclick = () => {
+  const d = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (d.requestFullscreen) d.requestFullscreen().catch(() => {});
+  else if (d.webkitRequestFullscreen) d.webkitRequestFullscreen();
+};
+document.addEventListener("fullscreenchange", () => { $("fsBtn").textContent = document.fullscreenElement ? "✕ Exit full screen" : "⛶ Full screen"; });
 document.addEventListener("input", (e) => { if (e.target.id === "search") tick(); });
 document.addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("#rows")) holdTable = Date.now() + 1500; }); $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 

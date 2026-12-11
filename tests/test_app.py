@@ -116,3 +116,37 @@ def test_categories_from_zettle_and_own_groups(tmp_path):
     with TestClient(main2) as c:                                        # remembered after a restart
         shown = {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}
         assert shown == {"Bier": "Tap"}
+
+
+def test_till_quote_card_cash_and_cancel(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        items = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}
+        bier, fris = items["Bier"]["id"], items["Fris"]["id"]
+        c.post("/api/admin/start", headers=pin)
+        assert c.post("/api/pos/quote", json={"lines": [{"drink_id": bier, "qty": 1}]}).status_code == 401
+        q = c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": bier, "qty": 2}, {"drink_id": fris, "qty": 1}]}).json()
+        assert q["total"] == 2 * 150 + 100 and q["status"] == "open"
+        # card paid: booked once, even if the app reports twice
+        r = c.post("/api/pos/complete", headers=pin, json={"quote_id": q["id"], "method": "card", "amount": 400, "zettle_reference": q["id"]})
+        assert r.json()["ok"]
+        assert c.post("/api/pos/complete", headers=pin, json={"quote_id": q["id"], "method": "card", "amount": 400}).json()["already"]
+        s = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}
+        assert s["Bier"]["sold"] == 2 and s["Fris"]["sold"] == 1
+        # cancelled card payment: nothing booked
+        q2 = c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": bier, "qty": 5}]}).json()
+        c.post("/api/pos/cancel", headers=pin, json={"quote_id": q2["id"], "reason": "cancelled"})
+        assert {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Bier"]["sold"] == 2
+        # cash
+        q3 = c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": fris, "qty": 3}]}).json()
+        c.post("/api/pos/complete", headers=pin, json={"quote_id": q3["id"], "method": "cash"})
+        assert {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Fris"]["sold"] == 4
+        recent = c.get("/api/pos/recent", headers=pin).json()["payments"]
+        assert [p["method"] for p in recent] == ["cash", "card"]
+        csv = c.get("/api/admin/export/sales.csv?pin=1234").text
+        assert ";card;" + q["id"] in csv and ";cash;" in csv
+        # hidden items can't be sold through the till
+        c.post("/api/admin/visibility", headers=pin, json={"drink_id": fris, "visible": False})
+        assert c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": fris, "qty": 1}]}).status_code == 400
+        assert c.get("/pos").status_code == 200 and c.get("/bar").status_code == 404

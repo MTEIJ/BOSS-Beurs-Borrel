@@ -18,3 +18,8 @@ cache/
 # your own list of items that are off the beurs
 hidden_items.txt
 item_settings.txt
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

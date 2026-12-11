@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- task affinity for Zettle's login screen (also defined by the SDK; app value wins) -->
+    <string name="oauth_activity_task_affinity">nl.boss.beurs.kassa.oauth</string>
+</resources>

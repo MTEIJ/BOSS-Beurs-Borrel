@@ -22,13 +22,13 @@ def _csv(rows: list[list]) -> str:
 
 def sales_csv(m: Market) -> str:
     rows = [["Time", "Symbol", "Item", "Qty", "Price paid", "Original price", "Difference",
-             "Cost", "Profit", "During crash", "Source"]]
+             "Cost", "Profit", "During crash", "Source", "Payment reference"]]
     for s in m.sales:
         qty = s["qty"]
         rows.append([
             datetime.fromtimestamp(s["t"]).strftime("%Y-%m-%d %H:%M:%S"), s["symbol"], s["name"], f"{qty:g}",
             _n(s["price"]), _n(s["original"]), _n(qty * (s["price"] - s["original"])),
-            _n(qty * s["cost"]), _n(qty * (s["price"] - s["cost"])), "yes" if s["crash"] else "no", s["source"],
+            _n(qty * s["cost"]), _n(qty * (s["price"] - s["cost"])), "yes" if s["crash"] else "no", s["source"], s.get("ref", ""),
         ])
     return _csv(rows)
 

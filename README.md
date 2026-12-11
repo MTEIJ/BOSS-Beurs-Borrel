@@ -4,15 +4,15 @@ A stock-exchange borrel for **BOSS – Borrelcommissie S.A. Astatine**. Drink pr
 
 - **TV ticker** – a trading-floor screen: BOSS INDEX, a board with every item (pages automatically when there are many), a big rotating chart with smooth curves, top gainers / best deals / most traded, a ticker tape, a market-crash screen with siren, and a QR code. Works on phones too.
 - **Admin panel** – open/close the market, crash button, random crashes, sales and margin per drink
-- **Bar price list** – a simple phone or tablet view for the bartenders
+- **Till app (BOSS Beurs Kassa)** – Android app for the bar tablet: tap drinks, pay with the Zettle card reader at the live beurs price (Zettle Payments SDK), or book cash
 - **Zettle** – reads sales automatically and can push the prices into your Zettle till, with a backup and automatic restore
 - **Public link** – the screens (and only the screens) can be shared through Cloudflare Tunnel (or wormhole.bar, Pinggy, Tailscale)
 
 ```
  Zettle  ──sales──▶  laptop at the bar (python run.py)  ──▶  TV  /ticker
-   ▲                  market engine                     ──▶  bartenders  /bar
+   ▲                  market engine                     ──▶  tablet app  /pos  (card reader via Zettle SDK)
    └──prices (opt.)── backup + restore                  ──▶  you  /admin   (local network + PIN)
-                                                        ──▶  public link  (read-only: /ticker, /bar)
+                                                        ──▶  public link  (read-only: /ticker)
 ```
 
 ## Quick start - one double-click
@@ -43,6 +43,31 @@ Your answers are saved in `config.yaml`, `zettle_api_key.txt` and `cloudflare_to
 The charts show the **indicative** price (moves continuously); the price you pay is fixed per round and shown as the white tag and on the board. During a crash every drink sits at its floor. Afterwards prices restart halfway between floor and base.
 
 **Alcoholwet:** some municipalities restrict alcohol price promotions in bars (e.g. Amsterdam bans happy hours). The app warns you if a floor is more than 25% below base. Check the APV of your gemeente, and present the night as a game, not as cheap drinks.
+
+## Till app for the tablet (BOSS Beurs Kassa)
+
+Bartenders use an Android app on the tablet with the card reader. It shows the till page of the laptop
+(`/pos`): tap drinks, the order uses the live beurs prices, **Pay by card** starts the payment on the
+Zettle card reader for exactly that amount (Zettle Payments SDK), **Cash** books a cash sale. The money goes
+to your normal Zettle account. Sales go straight into the market, so prices never have to be pushed to
+the Zettle app - run the beurs in `zettle-read` mode.
+
+**One-time setup**
+1. developer.zettle.com → sign in with the BOSS Zettle account → create an app of type
+   **Payments SDK for Android**, redirect URL `bossbeurs://zettle/callback` → you get a **Client ID**.
+2. github.com → Settings → Developer settings → Personal access tokens → **Tokens (classic)** → new token
+   with only **`read:packages`** (Zettle publishes the SDK on GitHub Packages, which needs a token).
+3. This repo → Settings → Secrets and variables → Actions → add secrets `ZETTLE_CLIENT_ID` and `ZETTLE_PACKAGES_TOKEN`.
+4. Actions tab → **Android app (BOSS Beurs Kassa)** → Run workflow (it also runs on every change in `android/`).
+   Download the APK from the run's *Artifacts*, copy it to the tablet and install it
+   (allow "install unknown apps" for the file manager / browser once).
+5. Open the app → type the laptop address shown in the black start window (e.g. `http://192.168.0.124:8000`)
+   → PIN → tap **Log in to Zettle** → in ⋮ *Card reader settings* pair the card reader.
+
+Later versions install over the old one (fixed signing key in `android/app/kassa-signing.keystore`) and keep the login.
+Card payments only work in the app; in a normal browser `/pos` can still book cash (handy for testing).
+If the laptop can't be reached right after a card payment, the app keeps the payment and books it as soon as
+the connection is back - never charge twice.
 
 ## Connecting Zettle
 
@@ -80,7 +105,7 @@ These were built from Zettle's public API docs and tested against a fake Zettle,
 
 ## Public link for the screens
 
-Only the read-only screen server (`public_port`, default 8001) is shared. It serves `/ticker`, `/bar` and prices, never `/admin` and never revenue. Set `tunnel.provider` in `config.yaml`:
+Only the read-only screen server (`public_port`, default 8001) is shared. It serves `/ticker` and prices, never `/admin`, `/pos` or revenue. Set `tunnel.provider` in `config.yaml`:
 
 | Provider | Link | Notes |
 |---|---|---|

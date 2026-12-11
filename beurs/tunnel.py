@@ -5,7 +5,7 @@ Pinggy (https://pinggy.io):
 Runs the plain `ssh` client that ships with Windows 10+/macOS/Linux:
     ssh -p 443 -R0:127.0.0.1:<public_port> [token@]a.pinggy.io
 and reads the https://....pinggy.link URL it prints. Only the read-only public
-server (ticker + bar list) is tunnelled - /admin is never reachable from outside.
+server (ticker) is tunnelled - /admin is never reachable from outside.
 
 Free tunnels stop after 60 minutes and come back with a NEW url; we reconnect
 automatically and show the current url + QR code. With a Pinggy Pro token

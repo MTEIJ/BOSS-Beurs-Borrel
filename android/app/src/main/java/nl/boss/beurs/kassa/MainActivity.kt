@@ -1,0 +1,182 @@
+package nl.boss.beurs.kassa
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import com.zettle.sdk.ZettleSDK
+import com.zettle.sdk.core.auth.User
+import com.zettle.sdk.feature.cardreader.payment.TransactionReference
+import com.zettle.sdk.feature.cardreader.ui.CardReaderAction
+import com.zettle.sdk.feature.cardreader.ui.payment.CardPaymentResult
+import com.zettle.sdk.features.charge
+import com.zettle.sdk.features.show
+import com.zettle.sdk.ui.ZettleResult
+import com.zettle.sdk.ui.zettleResult
+import org.json.JSONObject
+
+/**
+ * Full-screen WebView showing the till page (/pos) served by the beurs laptop.
+ * The page calls window.Kassa.charge(cents, reference); this activity runs the
+ * Zettle card payment and reports back with window.kassaResult({...}).
+ */
+class MainActivity : ComponentActivity() {
+
+    private lateinit var web: WebView
+    private var pendingReference: String? = null
+
+    private val prefs by lazy { getSharedPreferences("kassa", Context.MODE_PRIVATE) }
+
+    private val paymentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val ref = pendingReference ?: ""
+        pendingReference = null
+        val out = JSONObject().put("reference", ref)
+        val data = res.data
+        if (res.resultCode != Activity.RESULT_OK || data == null) {
+            out.put("status", "cancelled")
+        } else {
+            when (val zr = data.zettleResult()) {
+                is ZettleResult.Completed<*> -> {
+                    val done: CardPaymentResult.Completed = CardReaderAction.fromPaymentResult(zr)
+                    val p = done.payload
+                    out.put("status", "completed")
+                        .put("amount", p.amount)
+                        .put("zettleReference", p.reference?.id ?: ref)
+                        .put("details", p.toString().take(1500))
+                }
+                is ZettleResult.Failed -> out.put("status", "failed").put("reason", zr.reason.toString())
+                is ZettleResult.Cancelled -> out.put("status", "cancelled")
+                else -> out.put("status", "failed").put("reason", "unknown result")
+            }
+        }
+        sendToPage("window.kassaResult && window.kassaResult($out)")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        web = WebView(this)
+        setContentView(web)
+        goFullscreen()
+
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                if (req.isForMainFrame) showSetup("Could not reach ${prefs.getString("server", "")} (${err.description}). " +
+                        "Is the beurs app running on the laptop, and is this tablet on the same Wi-Fi?")
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "Kassa")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() }
+        })
+
+        val server = prefs.getString("server", null)
+        if (server.isNullOrBlank()) showSetup(null) else web.loadUrl("$server/pos")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) goFullscreen()
+    }
+
+    private fun goFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        }
+    }
+
+    private fun sendToPage(js: String) = runOnUiThread { web.evaluateJavascript(js, null) }
+
+    private fun showSetup(error: String?) {
+        val current = prefs.getString("server", "") ?: ""
+        val html = """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{background:#0b0608;color:#f6ecee;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
+            .b{max-width:560px;padding:24px}h1{color:#f3c969}input{width:100%;font-size:22px;padding:12px;border-radius:10px;border:1px solid #555;background:#1b0e12;color:#fff;box-sizing:border-box}
+            button{margin-top:14px;font-size:20px;padding:12px 22px;border:0;border-radius:10px;background:#7b1f2d;color:#fff;font-weight:bold}
+            .e{color:#ff8a98;margin:12px 0}p{color:#cbb}</style></head><body><div class="b">
+            <h1>BOSS Beurs Kassa</h1>
+            ${if (error != null) "<div class='e'>${error.replace("<", "&lt;")}</div>" else ""}
+            <p>Address of the beurs laptop (shown in its black start window as "Admin"), for example <b>http://192.168.0.124:8000</b></p>
+            <input id="s" value="${current.replace("\"", "")}" placeholder="http://192.168.0.124:8000" inputmode="url">
+            <button onclick="Kassa.setServer(document.getElementById('s').value)">Connect</button>
+            ${if (current.isNotBlank()) "<button onclick=\"Kassa.reload()\">Try again</button>" else ""}
+            </div></body></html>""".trimIndent()
+        runOnUiThread { web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null) }
+    }
+
+    /** Called from JavaScript on the till page. */
+    inner class Bridge {
+        @JavascriptInterface fun isApp(): Boolean = true
+        @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface fun isLoggedIn(): Boolean =
+            ZettleSDK.instance?.authState?.value is User.AuthState.LoggedIn
+
+        @JavascriptInterface fun login() = runOnUiThread { ZettleSDK.instance?.login(this@MainActivity) }
+
+        @JavascriptInterface fun logout() = runOnUiThread { ZettleSDK.instance?.logout() }
+
+        @JavascriptInterface fun readerSettings() = runOnUiThread {
+            startActivity(CardReaderAction.Settings.show(this@MainActivity))
+        }
+
+        /** amountCents in the account currency; reference must be unique per payment (max 128 chars). */
+        @JavascriptInterface fun charge(amountCents: Long, reference: String) = runOnUiThread {
+            if (pendingReference != null) {
+                sendToPage("window.kassaResult && window.kassaResult(${JSONObject().put("status", "failed").put("reason", "another payment is still running").put("reference", reference)})")
+                return@runOnUiThread
+            }
+            pendingReference = reference
+            val intent = CardReaderAction.Payment(
+                reference = TransactionReference.Builder(reference).build(),
+                amount = amountCents,
+                tippingConfiguration = null,
+                enableInstallments = false,
+            ).charge(this@MainActivity)
+            paymentLauncher.launch(intent)
+        }
+
+        @JavascriptInterface fun setServer(url: String) {
+            var u = url.trim().trimEnd('/')
+            if (u.isNotEmpty() && !u.startsWith("http")) u = "http://$u"
+            if (u.isNotEmpty() && !Regex(":\\d+$").containsMatchIn(u.substringAfter("://"))) u = "$u:8000"
+            prefs.edit().putString("server", u).apply()
+            runOnUiThread { web.loadUrl("$u/pos") }
+        }
+
+        @JavascriptInterface fun reload() = runOnUiThread {
+            val s = prefs.getString("server", "")
+            if (s.isNullOrBlank()) showSetup(null) else web.loadUrl("$s/pos")
+        }
+
+        @JavascriptInterface fun changeServer() = showSetup(null)
+    }
+}
