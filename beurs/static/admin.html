@@ -140,7 +140,7 @@ async function login() {
   try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
   $("login").hidden = true; $("main").hidden = false; loadInfo(); tick();
 }
-$("loginBtn").onclick = login; $("pin").onkeydown = (e) => e.key === "Enter" && login();
+$("loginBtn").onclick = login; $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
 $("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value }).then(tick);
