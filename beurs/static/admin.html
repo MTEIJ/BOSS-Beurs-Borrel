@@ -43,7 +43,8 @@
 <div id="login" hidden>
   <img src="/static/logo.png" alt="BOSS" style="height:70px">
   <p>Admin PIN</p>
-  <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" autofocus>
+  <p class="muted" style="font-size:13px">The PIN is shown in the black start window ("Admin PIN: ...") and in config.yaml.</p>
   <button class="btn go" id="loginBtn">Open</button>
   <p class="muted" id="loginErr"></p>
 </div>
@@ -128,7 +129,11 @@ async function api(path, body) {
   if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("pin"); }
   return r.json();
 }
-function showLogin(err) { $("main").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; $("pin").focus(); }
+function showLogin(err) {
+  $("main").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || "";
+  if (err) { $("pin").value = ""; try { sessionStorage.removeItem("beursPin"); } catch (e) {} }
+  $("pin").focus();
+}
 async function login() {
   PIN = $("pin").value;
   try { await api("/api/admin/info"); } catch (e) { return; }
