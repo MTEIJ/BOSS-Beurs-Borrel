@@ -117,6 +117,7 @@
       <div class="row" style="margin-bottom:10px">
         <input id="search" placeholder="Search items…" style="flex:1; min-width:180px">
         <span class="muted" id="onCount"></span>
+        <b class="down" id="visMsg"></b>
       </div>
       <div class="kpis">
         <div class="kpi"><span>Drinks sold</span><b class="num" id="kSold">0</b></div>
@@ -171,7 +172,8 @@ async function login() {
   $("login").hidden = true; $("main").hidden = false; loadInfo(); tick();
 }
 $("loginBtn").onclick = login;
-document.addEventListener("input", (e) => { if (e.target.id === "search") tick(); }); $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+document.addEventListener("input", (e) => { if (e.target.id === "search") tick(); });
+document.addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("#rows")) holdTable = Date.now() + 1500; }); $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
 $("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value, depth: +$("crashDepth").value }).then(tick);
@@ -200,7 +202,21 @@ $("reloadBtn").onclick = async () => {
   setTimeout(() => $("reloadBtn").textContent = "⟳ Reload items", 4000);
   loadInfo(); tick();
 };
-async function setVisible(id, visible) { await api("/api/admin/visibility", { drink_id: id, visible }); document.activeElement.blur(); tick(); }
+let holdTable = 0;   // don't redraw the table while someone is clicking in it
+async function setVisible(id, visible) {
+  holdTable = Date.now() + 1500;
+  let ok = false, why = "";
+  try {
+    const r = await fetch("/api/admin/visibility", { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" },
+                                                     body: JSON.stringify({ drink_id: id, visible }) });
+    if (r.status === 401) { showLogin("Wrong PIN"); return; }
+    ok = r.ok;
+    if (!ok) why = r.status === 404 || r.status === 405 ? "the app is still the old version - restart it (Ctrl+C in the black window, then start.bat)" : `error ${r.status}`;
+  } catch (e) { why = "the app is not reachable"; }
+  const msg = $("visMsg");
+  msg.textContent = ok ? "" : `Could not switch: ${why}.`;
+  holdTable = 0; if (document.activeElement) document.activeElement.blur(); tick();
+}
 async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
 
 let pnlHist = [], pnlFull = 0;
@@ -287,7 +303,7 @@ async function tick() {
   const q = $("search").value.trim().toLowerCase();
   const on = s.drinks.filter(d => !d.hidden).length;
   $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs · switched-off items keep their normal price · saved in hidden_items.txt`;
-  if (document.activeElement && document.activeElement.classList.contains("vis")) return;   // don't redraw under the cursor
+  if (Date.now() < holdTable) return;   // don't redraw under the cursor
   $("rows").innerHTML = s.drinks.filter(d => !q || (d.name + " " + d.symbol).toLowerCase().includes(q)).map(d => `<tr style="${d.hidden ? "opacity:.42" : ""}">
     <td><input type="checkbox" class="vis" ${d.hidden ? "" : "checked"} onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
     <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
