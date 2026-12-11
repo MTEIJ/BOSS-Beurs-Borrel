@@ -97,3 +97,22 @@ def test_free_keg_and_typed_limits(tmp_path):
     with TestClient(main2) as c:
         fris2 = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}["Fris"]
         assert (fris2["floor"], fris2["ceiling"], fris2["cost"]) == (0.9, 1.2, 0.4)
+
+
+def test_categories_from_zettle_and_own_groups(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        items = {d["name"]: d for d in c.get("/api/state?all=true").json()["drinks"]}
+        assert items["Fris"]["category"] == "Bar"                       # from Zettle
+        bier = items["Bier"]["id"]
+        assert c.post("/api/admin/item", headers=pin, json={"drink_id": bier, "category": "Tap"}).json()["ok"]
+        assert c.post("/api/admin/category_visibility", headers=pin, json={"category": "Bar", "visible": False}).json()["ok"]
+        shown = {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}
+        assert shown == {"Bier": "Tap"}                                 # whole "Bar" category off, Bier moved to "Tap"
+        line = [l for l in (tmp_path / "item_settings.txt").read_text(encoding="utf-8").splitlines() if l.startswith("Bier")][0]
+        assert line.replace(" ", "") == "Bier;;;;Tap"
+    cfg2, fake2, main2, _ = make("zettle-read", tmp_path)
+    with TestClient(main2) as c:                                        # remembered after a restart
+        shown = {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}
+        assert shown == {"Bier": "Tap"}

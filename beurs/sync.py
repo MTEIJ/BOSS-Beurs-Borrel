@@ -117,6 +117,7 @@ class ZettleBridge:
             if _norm(pname) in excluded:
                 continue
             variants = p.get("variants") or []
+            pcat_name = (((p.get("category") or {}).get("name")) or "").strip()
             pres = p.get("presentation") or {}
             image = pres.get("imageUrl") or ""
             keys = p.get("imageLookupKeys") or []
@@ -150,6 +151,7 @@ class ZettleBridge:
                 items.append(DrinkConfig(
                     id=did, name=(o.name if o and o.name else name), base=base, floor=floor, ceiling=ceiling,
                     step=step, zettle_name=name, cost=cost, symbol=(o.symbol if o else ""), image=vimg,
+                    category=pcat_name,
                 ))
                 self.products[did] = {
                     "name": name,

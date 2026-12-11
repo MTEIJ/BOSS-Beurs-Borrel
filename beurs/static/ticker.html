@@ -92,6 +92,11 @@
           -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1.2em, #000 calc(100% - 1.6em), transparent 100%);
                   mask-image: linear-gradient(180deg, transparent 0, #000 1.2em, #000 calc(100% - 1.6em), transparent 100%); }
   .rows.still { -webkit-mask-image: none; mask-image: none; }
+  .grp { display: flex; justify-content: space-between; align-items: center; height: 2.1em; padding: 0 1em; margin-top: .2em;
+         background: linear-gradient(90deg, rgba(123,31,45,.55), rgba(123,31,45,.08)); border-left: 3px solid var(--gold);
+         font-size: .82em; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .grp .gs { letter-spacing: .02em; }
+  .rows.onegroup .grp { display: none; }
   #rowsInner { will-change: transform; }
   .rows .row { height: var(--rh, 3.5em); border-bottom: 1px solid var(--line); font-size: 1.08em; transition: background .6s; }
   .rows .row.alt { background: rgba(255,255,255,.018); }
@@ -354,13 +359,23 @@ function rowHtml(d, i) {
     <span class="r p num" data-p="${d.id}"></span><span class="r"><span class="badge num" data-c="${d.id}"></span></span>
     <span class="spark"><canvas data-s="${d.id}"></canvas></span><span class="r vv num" data-v="${d.id}"></span></div>`;
 }
+function sectors() {   // items grouped by category, in the order the categories first appear
+  const groups = [];
+  S.drinks.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
+  return groups;
+}
 function buildBoard() {
   const rows = $("rows"), inner = $("rowsInner"), n = S.drinks.length;
   const fs = parseFloat(getComputedStyle(document.body).fontSize);
   const avail = rows.clientHeight;
-  const fits = small() || n * 3.5 * fs <= avail;
-  rows.style.setProperty("--rh", fits && !small() ? Math.min(4.2 * fs, avail / n) + "px" : "3.5em");
-  const one = S.drinks.map(rowHtml).join("");
+  const nGroups = sectors().length, headH = nGroups > 1 ? 2.1 * fs : 0;
+  const fits = small() || n * 3.5 * fs + nGroups * headH <= avail;
+  rows.style.setProperty("--rh", fits && !small() ? Math.min(4.2 * fs, (avail - nGroups * headH) / n) + "px" : "3.5em");
+  rows.classList.toggle("onegroup", nGroups <= 1);
+  const groups = sectors();
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const one = groups.map(g => `<div class="grp" data-g="${esc(g.cat)}"><span class="gn">${esc(g.cat)}</span><span class="gs num" data-gs="${esc(g.cat)}"></span></div>` +
+                              g.items.map(rowHtml).join("")).join("");
   inner.innerHTML = fits ? one : one + one;      // two copies = seamless loop
   scrolling = !fits; rows.classList.toggle("still", fits);
   scrollY = 0; inner.style.transform = "";
@@ -368,8 +383,13 @@ function buildBoard() {
   $("page").textContent = `${n} listed`;
 }
 function renderBoard() {
-  const key = S.drinks.map(d => d.id).join();
+  const key = S.drinks.map(d => d.id + d.category).join();
   if ($("rowsInner").dataset.key !== key) { $("rowsInner").dataset.key = key; buildBoard(); }
+  sectors().forEach(g => {   // sector index: average change of the items in this category
+    const tr = g.items.filter(d => d.fixed == null);
+    const avg = tr.length ? tr.reduce((a, d) => a + (d.price - d.base) / d.base * 100, 0) / tr.length : 0;
+    document.querySelectorAll(".gs").forEach(e => { if (e.dataset.gs === g.cat) { e.className = "gs num " + cls(avg); e.textContent = `${g.items.length} · ${arrow(avg)} ${avg > 0 ? "+" : ""}${avg.toFixed(1).replace(".", ",")}%`; } });
+  });
   const box = $("rows").getBoundingClientRect();
   S.drinks.forEach(d => {
     const ch = (d.price - d.base) / d.base * 100;

@@ -15,6 +15,7 @@
   .info.crash { background: var(--down); color: #fff; font-weight: 700; font-size: .9em; }
   ul { list-style: none; margin: 0; padding: 0 .8em; }
   li { display: flex; justify-content: space-between; align-items: baseline; padding: .45em 0; border-bottom: 1px solid var(--line); }
+  li.h { color: var(--gold); font-size: .62em; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; padding-top: 1em; border-bottom-color: rgba(243,201,105,.3); }
   li .n { font-weight: 700; display: flex; align-items: center; gap: .5em; }
   li .n img, li .n .ph { width: 1.6em; height: 1.6em; border-radius: 6px; object-fit: cover; background: #2a161b; } li .p { font-size: 1.5em; font-weight: 800; }
   li .t { font-size: .6em; margin-left: .4em; }
@@ -39,7 +40,10 @@ async function tick() {
     s.next_round_in != null ? `<span>Prices valid for</span><span class="num">${fmtTime(s.next_round_in)}</span>` :
     s.running ? "<span>Live prices</span>" : "<span>Market closed - normal prices</span>";
   $("warn").style.display = s.sync && s.sync.ok === false && s.mode !== "demo" ? "block" : "none";
-  $("list").innerHTML = s.drinks.map(d => `<li><span class="n">${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph"></span>`}${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`).join("");
+  const groups = [];
+  s.drinks.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
+  const row = d => `<li><span class="n">${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph"></span>`}${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`;
+  $("list").innerHTML = groups.map(g => (groups.length > 1 ? `<li class="h">${g.cat}</li>` : "") + g.items.map(row).join("")).join("");
 }
 tick(); setInterval(tick, 1000);
 </script>

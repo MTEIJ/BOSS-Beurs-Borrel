@@ -180,6 +180,10 @@ class Market:
         self.version += 1
         self._log("info", f"{s.cfg.name}: " + (f"fixed price €{s.fixed:.2f}" if s.fixed is not None else "back to market price"), self.clock())
 
+    def set_category(self, drink_id: str, category: str) -> None:
+        self.drinks[drink_id].cfg.category = " ".join((category or "").split())[:40]
+        self.version += 1
+
     def set_limits(self, drink_id: str, floor: float | None = None, ceiling: float | None = None,
                    cost: float | None = None) -> None:
         s = self.drinks[drink_id]
@@ -440,6 +444,7 @@ class Market:
                 "image": f"/img/{did}" if d.image else None,
                 "hidden": did in self.hidden,
                 "fixed": s.fixed,
+                "category": d.category or "Other",
                 "high": s.high,
                 "low": s.low,
                 "previous": s.previous,

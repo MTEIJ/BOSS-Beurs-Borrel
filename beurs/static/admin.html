@@ -47,6 +47,12 @@
   input.qty { width: 3.2em; text-align: center; padding: 5px 4px; font-size: 14px; }
   input.saved { border-color: var(--up) !important; } input.bad { border-color: var(--down) !important; }
   td.hid { opacity: .42; }
+  tr.cat td { background: var(--panel-2); border-top: 2px solid var(--line); padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
+  tr.cat .cn { font-weight: 800; letter-spacing: .04em; }
+  tr.cat .tw { display: inline-block; width: 1.2em; color: var(--gold); }
+  tr.cat .cm { color: var(--muted); font-size: 13px; margin-left: 10px; }
+  input.cat-in { width: 8.5em; text-align: left; }
+  .tools { display: flex; gap: 8px; }
   .wrapt { overflow-x: auto; }
   .pnl-big { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
   .pnl-big b { font-size: 34px; }
@@ -128,6 +134,8 @@
       <h2>Items &amp; tonight</h2>
       <div class="row" style="margin-bottom:10px">
         <input id="search" placeholder="Search items…" style="flex:1; min-width:180px">
+        <span class="tools"><button class="btn small" onclick="foldAll(true)">Collapse all</button><button class="btn small" onclick="foldAll(false)">Expand all</button></span>
+        <datalist id="cats"></datalist>
         <span class="muted" id="onCount"></span>
         <b class="down" id="visMsg"></b>
       </div>
@@ -137,7 +145,7 @@
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
       <div class="wrapt"><table style="margin-top:12px">
-        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th class="r">Normal</th><th class="r">Now</th>
+        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th title="Zettle category, or type your own group">Category</th><th class="r">Normal</th><th class="r">Now</th>
           <th class="r" title="Type a price to fix it (e.g. 0 for a free keg). Empty = market price.">Fixed €</th>
           <th class="r" title="Lowest price the market may go">Min €</th><th class="r" title="Highest price the market may go">Max €</th><th class="r" title="Purchase cost per unit">Cost €</th>
           <th class="r">Sold</th><th class="r">vs normal</th><th class="r">Margin</th><th class="r">Add / correct sales</th></tr></thead>
@@ -222,9 +230,10 @@ document.addEventListener("change", async (e) => {
     catch (err) { flashInput(el, false); $("setMsg").textContent = "Not saved: " + err.message; }
   }
   if (el.classList.contains("fi")) {
-    const v = num(el.value), f = el.dataset.f, body = { drink_id: el.dataset.id };
-    if (f === "fixed") { if (v == null) body.clear_fixed = true; else body.fixed = v; } else body[f] = v;
-    try { if (Number.isNaN(v) || (f !== "fixed" && v == null)) throw new Error("type a number"); await post("/api/admin/item", body); flashInput(el, true); el.dataset.dirty = ""; $("visMsg").textContent = ""; }
+    const f = el.dataset.f, v = f === "category" ? 0 : num(el.value), body = { drink_id: el.dataset.id };
+    if (f === "category") body.category = el.value.trim();
+    else if (f === "fixed") { if (v == null) body.clear_fixed = true; else body.fixed = v; } else body[f] = v;
+    try { if (Number.isNaN(v) || (f !== "fixed" && f !== "category" && v == null)) throw new Error("type a number"); await post("/api/admin/item", body); flashInput(el, true); el.dataset.dirty = ""; $("visMsg").textContent = ""; }
     catch (err) { flashInput(el, false); $("visMsg").textContent = "Not saved: " + err.message; }
     tick();
   }
@@ -258,14 +267,36 @@ $("reloadBtn").onclick = async () => {
 };
 let holdTable = 0, rowsKey = "";
 function inputVal(el, v) { if (document.activeElement !== el && !el.dataset.dirty) el.value = v; }
+let folded = new Set();
+try { folded = new Set(JSON.parse(localStorage.getItem("beursFolded") || "[]")); } catch (e) {}
+function saveFolded() { try { localStorage.setItem("beursFolded", JSON.stringify([...folded])); } catch (e) {} }
+function toggleFold(cat) { folded.has(cat) ? folded.delete(cat) : folded.add(cat); saveFolded(); rowsKey = ""; tick(); }
+let lastCats = [];
+function foldAll(on) { folded = on ? new Set(lastCats) : new Set(); saveFolded(); rowsKey = ""; tick(); }
+async function setCategory(cat, visible, ev) {
+  ev.stopPropagation();
+  try { await post("/api/admin/category_visibility", { category: cat, visible }); $("visMsg").textContent = ""; }
+  catch (err) { $("visMsg").textContent = "Not saved: " + err.message; }
+  tick();
+}
 function renderItems(s, q) {
-  const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol).toLowerCase().includes(q));
-  const key = list.map(d => d.id).join();
+  const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol + " " + d.category).toLowerCase().includes(q));
+  const groups = [];   // keep the order in which categories first appear (Zettle order)
+  list.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
+  lastCats = groups.map(g => g.cat);
+  $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${c}">`).join("");
+  const open = g => q || !folded.has(g.cat);
+  const key = groups.map(g => g.cat + (open(g) ? ":" + g.items.map(d => d.id).join() : ":-")).join("|");
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   if (key !== rowsKey) {          // build the rows once; afterwards only update values
     rowsKey = key;
-    $("rows").innerHTML = list.map(d => `<tr data-row="${d.id}">
+    $("rows").innerHTML = groups.map(g => `<tr class="cat" data-cat="${esc(g.cat)}" onclick="toggleFold(this.dataset.cat)">
+        <td><input type="checkbox" class="catcb" title="Whole category on/off the beurs" onclick="setCategory(this.closest('tr').dataset.cat, this.checked, event)"></td>
+        <td colspan="13"><span class="tw">${open(g) ? "▾" : "▸"}</span><span class="cn">${esc(g.cat)}</span><span class="cm" data-cm></span></td></tr>` +
+      (open(g) ? g.items.map(d => `<tr data-row="${d.id}">
       <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
-      <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td>
+      <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${esc(d.name)}</b></td>
+      <td><input class="fi cat-in" data-id="${d.id}" data-f="category" list="cats" placeholder="Other"></td>
       <td class="r num" data-k="base"></td><td class="r num" data-k="now"></td>
       <td class="r"><input class="fi num" data-id="${d.id}" data-f="fixed" placeholder="market" inputmode="decimal"></td>
       <td class="r"><input class="fi num" data-id="${d.id}" data-f="floor" inputmode="decimal"></td>
@@ -274,13 +305,21 @@ function renderItems(s, q) {
       <td class="r num" data-k="sold"></td><td class="r num" data-k="eff"></td><td class="r num" data-k="margin"></td>
       <td class="r" style="white-space:nowrap"><button class="btn small" onclick="sale('${d.id}',-1)" title="Remove">−</button>
         <input class="qty num" data-id="${d.id}" value="1" inputmode="numeric" title="How many">
-        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("");
+        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("") : "")).join("");
   }
   const f2 = (x) => x.toFixed(2).replace(".", ",");
+  groups.forEach(g => {
+    const tr = [...document.querySelectorAll("tr.cat")].find(t => t.dataset.cat === g.cat); if (!tr) return;
+    const all = s.drinks.filter(d => d.category === g.cat), on = all.filter(d => !d.hidden).length;
+    const sold = all.reduce((a, d) => a + d.sold, 0), eff = all.reduce((a, d) => a + d.effect, 0);
+    tr.querySelector("[data-cm]").textContent = `${on} of ${all.length} on the beurs · ${sold.toFixed(0)} sold · ${eff >= 0 ? "+" : ""}${eur(eff)} vs normal`;
+    const cb = tr.querySelector(".catcb"); cb.checked = on > 0; cb.indeterminate = on > 0 && on < all.length;
+  });
   list.forEach(d => {
     const tr = document.querySelector(`tr[data-row="${d.id}"]`); if (!tr) return;
     tr.querySelectorAll("td").forEach((td, i) => td.classList.toggle("hid", d.hidden && i > 0));
     const cb = tr.querySelector("input.vis"); if (document.activeElement !== cb) cb.checked = !d.hidden;
+    inputVal(tr.querySelector('[data-f="category"]'), d.category === "Other" ? "" : d.category);
     tr.querySelector('[data-k="base"]').textContent = eur(d.base);
     const now = tr.querySelector('[data-k="now"]'); now.textContent = eur(d.price); now.className = "r num " + d.trend;
     const fx = tr.querySelector('[data-f="fixed"]'); inputVal(fx, d.fixed == null ? "" : f2(d.fixed)); fx.classList.toggle("fixed", d.fixed != null);
@@ -290,7 +329,8 @@ function renderItems(s, q) {
     const ef = tr.querySelector('[data-k="eff"]'); ef.textContent = (d.effect > 0 ? "+" : "") + eur(d.effect); ef.className = "r num " + (d.effect > 0.004 ? "up" : d.effect < -0.004 ? "down" : "");
     const mg = tr.querySelector('[data-k="margin"]'); mg.textContent = eur(d.margin); mg.className = "r num " + (d.margin < 0 ? "down" : "");
   });
-}   // don't redraw the table while someone is clicking in it
+}
+   // don't redraw the table while someone is clicking in it
 async function setVisible(id, visible) {
   holdTable = Date.now() + 1500;
   let ok = false, why = "";

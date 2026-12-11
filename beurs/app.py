@@ -54,6 +54,7 @@ class ItemIn(BaseModel):
     floor: float | None = None
     ceiling: float | None = None
     cost: float | None = None
+    category: str | None = None
 
 
 class SettingsIn(BaseModel):
@@ -65,7 +66,7 @@ class SettingsIn(BaseModel):
 
 
 SETTINGS_HEADER = """# BOSS Beurs Borrel - your own min / max / cost per item (overrides the defaults).
-# Managed from /admin; you can also edit it here. Format:  name ; min ; max ; cost
+# Managed from /admin; you can also edit it here. Format:  name ; min ; max ; cost ; category
 # Leave a value empty to use the default. Use a comma or a dot for decimals.
 """
 
@@ -82,12 +83,14 @@ def apply_item_settings(market: Market, path: Path) -> None:
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        parts = [p.strip() for p in line.split(";")] + ["", "", ""]
+        parts = [p.strip() for p in line.split(";")] + ["", "", "", ""]
         did = by_key.get(" ".join(parts[0].split()).casefold())
         if not did:
             continue
         try:
             market.set_limits(did, _num(parts[1]), _num(parts[2]), _num(parts[3]))
+            if parts[4]:
+                market.set_category(did, parts[4])
         except (ValueError, TypeError) as e:
             log.warning("item_settings.txt: %s: %s", parts[0], e)
 
@@ -98,12 +101,15 @@ def save_item_setting(market: Market, path: Path, did: str, defaults: dict) -> N
     name = s.cfg.zettle_name or s.cfg.name
     d = defaults.get(did, {})
     f = lambda v, dv: "" if dv is not None and abs(v - dv) < 1e-9 else f"{v:.2f}".replace(".", ",")
-    vals = [f(s.cfg.floor, d.get("floor")), f(s.cfg.ceiling, d.get("ceiling")), f(s.cfg.cost, d.get("cost"))]
+    vals = [f(s.cfg.floor, d.get("floor")), f(s.cfg.ceiling, d.get("ceiling")), f(s.cfg.cost, d.get("cost")),
+            "" if s.cfg.category == d.get("category", "") else s.cfg.category.replace(";", ",")]
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else SETTINGS_HEADER.rstrip("\n").split("\n")
     key = _key(s.cfg)
     lines = [l for l in lines if l.lstrip().startswith("#") or not l.strip()
              or " ".join(l.split(";")[0].split()).casefold() != key]
     if any(vals):
+        while vals and not vals[-1]:
+            vals.pop()
         lines.append(" ; ".join([name] + vals))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -169,7 +175,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     def remember_defaults():
         defaults.clear()
-        defaults.update({k: {"floor": s.cfg.floor, "ceiling": s.cfg.ceiling, "cost": s.cfg.cost}
+        defaults.update({k: {"floor": s.cfg.floor, "ceiling": s.cfg.ceiling, "cost": s.cfg.cost, "category": s.cfg.category}
                          for k, s in market.drinks.items()})
     state = {"bridge": None, "sim": None, "tunnel": None}
     if enable_tunnel is None:
@@ -314,6 +320,9 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 market.set_fixed(body.drink_id, body.fixed)
             if body.floor is not None or body.ceiling is not None or body.cost is not None:
                 market.set_limits(body.drink_id, body.floor, body.ceiling, body.cost)
+            if body.category is not None:
+                market.set_category(body.drink_id, body.category)
+            if any(v is not None for v in (body.floor, body.ceiling, body.cost, body.category)):
                 save_item_setting(market, settings_file, body.drink_id, defaults)
         except ValueError as e:
             raise HTTPException(400, str(e))
@@ -361,6 +370,20 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                     pass
             path.write_text(text, encoding="utf-8")
         return {"ok": True, **get_settings()}
+
+    @app.post("/api/admin/category_visibility", dependencies=[Depends(require_pin)])
+    async def category_visibility(body: dict):
+        """Switch a whole category on or off the beurs."""
+        cat, visible = str(body.get("category", "")), bool(body.get("visible"))
+        ids = [k for k, s in market.drinks.items() if (s.cfg.category or "Other") == cat]
+        if not ids:
+            raise HTTPException(404, "Unknown category")
+        for k in ids:
+            if (k in market.hidden) == visible:
+                market.set_visible(k, visible)
+        save_hidden(market, hidden_file)
+        await push_current()
+        return {"ok": True, "items": len(ids)}
 
     @app.post("/api/admin/visibility", dependencies=[Depends(require_pin)])
     async def visibility(body: VisibleIn):

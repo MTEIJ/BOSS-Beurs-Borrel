@@ -26,6 +26,7 @@ class DrinkConfig:
     cost: float = 0.0
     symbol: str = ""
     image: str = ""                # product photo URL (from Zettle)
+    category: str = ""             # Zettle category, or your own group (admin / item_settings.txt)
 
 
 @dataclass

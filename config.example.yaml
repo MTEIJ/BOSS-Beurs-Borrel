@@ -99,17 +99,17 @@ overrides: []
 #    hide: true
 
 # DEMO MODE ONLY: the items for demo mode (Zettle modes load them from Zettle).
-#  base: normal price, floor/ceiling: limits, step: rise per unit sold, cost: purchase cost
+#  base: normal price, floor/ceiling: limits, step: rise per unit sold, cost: purchase cost, category: group on the screens
 drinks:
-  - {id: bier, name: "Bier", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.55}
-  - {id: speciaal, name: "Speciaalbier", base: 2.50, floor: 1.90, ceiling: 3.35, step: 0.05, cost: 1.20}
-  - {id: ipa, name: "IPA", base: 2.80, floor: 2.10, ceiling: 3.75, step: 0.10, cost: 1.35}
-  - {id: radler, name: "Radler 0.0", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.60}
-  - {id: rood, name: "Wijn Rood", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
-  - {id: wit, name: "Wijn Wit", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
-  - {id: rose, name: "Rosé", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
-  - {id: fris, name: "Fris", base: 1.00, floor: 0.75, ceiling: 1.35, step: 0.05, cost: 0.35}
-  - {id: ijsthee, name: "Ice Tea", base: 1.20, floor: 0.90, ceiling: 1.60, step: 0.05, cost: 0.40}
-  - {id: shot, name: "Shotje", base: 1.80, floor: 1.35, ceiling: 2.40, step: 0.05, cost: 0.60}
-  - {id: mix, name: "Mixdrankje", base: 3.50, floor: 2.65, ceiling: 4.70, step: 0.10, cost: 1.30}
-  - {id: bitter, name: "Bitterballen", base: 3.00, floor: 2.25, ceiling: 4.05, step: 0.10, cost: 1.40}
+  - {id: bier, name: "Bier", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.55, category: "Bier"}
+  - {id: speciaal, name: "Speciaalbier", base: 2.50, floor: 1.90, ceiling: 3.35, step: 0.05, cost: 1.20, category: "Bier"}
+  - {id: ipa, name: "IPA", base: 2.80, floor: 2.10, ceiling: 3.75, step: 0.10, cost: 1.35, category: "Bier"}
+  - {id: radler, name: "Radler 0.0", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.60, category: "Alcoholvrij"}
+  - {id: rood, name: "Wijn Rood", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80, category: "Wijn"}
+  - {id: wit, name: "Wijn Wit", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80, category: "Wijn"}
+  - {id: rose, name: "Rosé", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80, category: "Wijn"}
+  - {id: fris, name: "Fris", base: 1.00, floor: 0.75, ceiling: 1.35, step: 0.05, cost: 0.35, category: "Alcoholvrij"}
+  - {id: ijsthee, name: "Ice Tea", base: 1.20, floor: 0.90, ceiling: 1.60, step: 0.05, cost: 0.40, category: "Alcoholvrij"}
+  - {id: shot, name: "Shotje", base: 1.80, floor: 1.35, ceiling: 2.40, step: 0.05, cost: 0.60, category: "Sterk"}
+  - {id: mix, name: "Mixdrankje", base: 3.50, floor: 2.65, ceiling: 4.70, step: 0.10, cost: 1.30, category: "Sterk"}
+  - {id: bitter, name: "Bitterballen", base: 3.00, floor: 2.25, ceiling: 4.05, step: 0.10, cost: 1.40, category: "Snacks"}
