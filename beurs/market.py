@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -20,6 +21,29 @@ from dataclasses import dataclass, field
 from .config import Config, DrinkConfig
 
 HISTORY_SECONDS = 3 * 3600
+SAMPLE_SECONDS = 5          # how often the live price is recorded for the charts
+CHART_SECONDS = 60 * 60     # charts show the last hour
+CHART_POINTS = 180
+
+
+def make_symbols(names: list[str], given: list[str] | None = None) -> list[str]:
+    """Stock-style tickers: 'Heineken' -> HEIN, 'Radler 0.0' -> RADL, unique."""
+    given = given or [""] * len(names)
+    out, used = [], set(s.upper() for s in given if s)
+    for name, g in zip(names, given):
+        if g:
+            out.append(g.upper())
+            continue
+        words = re.findall(r"[A-Za-z]+", name) or ["X"]
+        words = [w for w in words if w.lower() not in ("beurs", "de", "het", "van")] or words
+        base = (words[0][:4] if len(words) == 1 else (words[0][:3] + words[1][0])).upper()
+        cand, i = base, 2
+        while cand in used:
+            cand = f"{base[:3]}{i}"
+            i += 1
+        used.add(cand)
+        out.append(cand)
+    return out
 
 
 @dataclass
@@ -30,18 +54,24 @@ class DrinkState:
     previous: float
     sold: float = 0.0
     revenue: float = 0.0
-    history: deque = field(default_factory=lambda: deque(maxlen=2000))
+    symbol: str = ""
+    high: float = 0.0
+    low: float = 0.0
+    history: deque = field(default_factory=lambda: deque(maxlen=2000))   # (t, shown) at each change
+    ticks: deque = field(default_factory=lambda: deque(maxlen=HISTORY_SECONDS // SAMPLE_SECONDS))  # (t, live)
 
 
 class Market:
-    def __init__(self, cfg: Config, clock=time.time, rng: random.Random | None = None):
+    def __init__(self, cfg: Config, clock=time.time, rng: random.Random | None = None,
+                 drinks: list[DrinkConfig] | None = None):
         self.cfg = cfg
         self.m = cfg.market
         self.clock = clock
         self.rng = rng or random.Random()
-        self.drinks: dict[str, DrinkState] = {
-            d.id: DrinkState(cfg=d, live=d.base, shown=d.base, previous=d.base) for d in cfg.drinks
-        }
+        self.drinks: dict[str, DrinkState] = {}
+        self.index_ticks: deque = deque(maxlen=HISTORY_SECONDS // SAMPLE_SECONDS)
+        self.last_sample = 0.0
+        self.set_drinks(cfg.drinks if drinks is None else drinks)
         self.running = False
         self.started_at: float | None = None
         self.last_tick: float | None = None
@@ -51,6 +81,17 @@ class Market:
         self.auto_crash = self.m.crash.auto
         self.version = 0  # bumps whenever the shown prices change
         self.events: deque = deque(maxlen=50)
+
+    def set_drinks(self, drinks: list[DrinkConfig]) -> None:
+        """(Re)load the items, e.g. from the Zettle product library. Only while closed."""
+        if getattr(self, "running", False):
+            raise RuntimeError("Close the market before changing the items")
+        symbols = make_symbols([d.name for d in drinks], [d.symbol for d in drinks])
+        self.drinks = {
+            d.id: DrinkState(cfg=d, live=d.base, shown=d.base, previous=d.base, symbol=sym, high=d.base, low=d.base)
+            for d, sym in zip(drinks, symbols)
+        }
+        self.index_ticks.clear()
 
     # ------------------------------------------------------------------ helpers
     def _round(self, d: DrinkConfig, x: float) -> float:
@@ -76,6 +117,9 @@ class Market:
                 s.previous = s.shown
                 s.shown = p
                 changed = True
+            if self.running:
+                s.high = max(s.high, p)
+                s.low = min(s.low, p)
             s.history.append((now, s.shown))
         # trim old history
         for s in self.drinks.values():
@@ -85,6 +129,19 @@ class Market:
             self.version += 1
         return changed
 
+    def _index(self, attr: str) -> float:
+        if not self.drinks:
+            return 1000.0
+        return 1000 * sum(getattr(s, attr) / s.cfg.base for s in self.drinks.values()) / len(self.drinks)
+
+    def _sample(self, now: float, force: bool = False) -> None:
+        if not force and now - self.last_sample < SAMPLE_SECONDS:
+            return
+        self.last_sample = now
+        for s in self.drinks.values():
+            s.ticks.append((now, s.shown if self.in_crash else s.live))
+        self.index_ticks.append((now, self._index("shown") if self.in_crash else self._index("live")))
+
     @property
     def in_crash(self) -> bool:
         return self.crash_until is not None
@@ -93,6 +150,8 @@ class Market:
     def start(self) -> None:
         now = self.clock()
         self.running = True
+        for s in self.drinks.values():
+            s.high = s.low = s.shown
         self.started_at = now
         self.last_tick = now
         self.round_started = now
@@ -128,6 +187,7 @@ class Market:
         self.crash_until = now + duration
         self.next_auto_crash = None
         self._set_shown(now, {k: s.cfg.floor for k, s in self.drinks.items()})
+        self._sample(now, force=True)
         self._log("crash", "MARKET CRASH!", now)
 
     def _end_crash(self, now: float) -> None:
@@ -157,6 +217,7 @@ class Market:
                 # the "rise" is shared out over the other drinks
                 drop = self.m.cross_effect * o.cfg.step * qty / len(others)
                 o.live = self._clamp(o.cfg, o.live - drop)
+        self._sample(now, force=True)
         if qty > 0:
             self._log("sale", f"{s.cfg.name} x{qty:g} @ €{price:.2f}", now)
         if self.m.round_seconds <= 0 and not self.in_crash:
@@ -174,7 +235,9 @@ class Market:
         if self.in_crash:
             if now >= self.crash_until:
                 self._end_crash(now)
+                self._sample(now, force=True)
                 return True
+            self._sample(now)
             return False
 
         if self.auto_crash and self.next_auto_crash and now >= self.next_auto_crash:
@@ -185,6 +248,9 @@ class Market:
         k = 1 - math.exp(-dt / tau)
         for s in self.drinks.values():
             s.live += (s.cfg.base - s.live) * k
+            if self.m.jitter and dt > 0:
+                s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, self.m.jitter * s.cfg.base) * math.sqrt(dt / 60))
+        self._sample(now)
 
         rs = self.m.round_seconds
         if rs <= 0:
@@ -215,8 +281,12 @@ class Market:
             d = s.cfg
             item = {
                 "id": did,
+                "symbol": s.symbol,
                 "name": d.name,
                 "price": s.shown,
+                "indicative": round(s.live, 2),
+                "high": s.high,
+                "low": s.low,
                 "previous": s.previous,
                 "base": d.base,
                 "floor": d.floor,
@@ -229,10 +299,18 @@ class Market:
                 "margin": round(s.revenue - s.sold * d.cost, 2),
             }
             if include_history:
-                item["history"] = [[round(t), p] for t, p in s.history]
+                item["history"] = self._chart(s.ticks, now)
             drinks.append(item)
+        index = {
+            "value": round(self._index("shown"), 1),
+            "indicative": round(self._index("live"), 1),
+            "change_pct": round(self._index("shown") / 10 - 100, 2),
+        }
+        if include_history:
+            index["history"] = self._chart(self.index_ticks, now, digits=1)
         return {
             "now": now,
+            "index": index,
             "running": self.running,
             "version": self.version,
             "crash": self.in_crash,
@@ -249,3 +327,11 @@ class Market:
                 "margin": round(sum(s.revenue - s.sold * s.cfg.cost for s in self.drinks.values()), 2),
             },
         }
+
+    @staticmethod
+    def _chart(ticks, now: float, digits: int = 2) -> list:
+        pts = [(t, p) for t, p in ticks if t >= now - CHART_SECONDS]
+        if len(pts) > CHART_POINTS:
+            step = len(pts) / CHART_POINTS
+            pts = [pts[int(i * step)] for i in range(CHART_POINTS)] + [pts[-1]]
+        return [[round(t), round(p, digits)] for t, p in pts]

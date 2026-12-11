@@ -139,15 +139,16 @@ class ZettleClient:
             data = data.get("products") or data.get("items") or []
         return data
 
-    async def set_variant_price(self, product: dict, variant_uuid: str, amount_cents: int, currency: str) -> None:
+    async def set_variant_prices(self, product: dict, changes: dict, currency: str) -> None:
+        """changes: variant uuid -> cents, or None to remove the price ("price at checkout")."""
         variants = json.loads(json.dumps(product.get("variants") or []))  # deep copy
-        found = False
+        missing = set(changes) - {v.get("uuid") for v in variants}
+        if missing:
+            raise ZettleError(f"Variant(s) not found on product {product.get('name')!r}")
         for v in variants:
-            if v.get("uuid") == variant_uuid:
-                v["price"] = {"amount": int(amount_cents), "currencyId": currency}
-                found = True
-        if not found:
-            raise ZettleError(f"Variant {variant_uuid} not found on product {product.get('name')!r}")
+            if v.get("uuid") in changes:
+                cents = changes[v["uuid"]]
+                v["price"] = None if cents is None else {"amount": int(cents), "currencyId": currency}
         r = await self._request(
             "PUT",
             f"{self.products_url}/organizations/self/products/v2/{product['uuid']}",

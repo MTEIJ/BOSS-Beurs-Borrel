@@ -104,7 +104,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         else:
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
             bridge = ZettleBridge(cfg, market, client, backup_dir)
-            await bridge.setup()  # raises -> server does not start, nothing was changed
+            items = await bridge.setup()  # raises -> server does not start, nothing was changed
+            market.set_drinks(items)
             state["bridge"] = bridge
         task = asyncio.create_task(loop())
         if enable_tunnel:
@@ -160,7 +161,26 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @app.get("/api/admin/info", dependencies=[Depends(require_pin)])
     def admin_info():
-        return {"mode": cfg.mode, "warnings": cfg.warnings, "sync": status()}
+        bridge = state["bridge"]
+        return {"mode": cfg.mode, "warnings": cfg.warnings, "sync": status(),
+                "skipped": bridge.skipped if bridge else [],
+                "category": cfg.zettle.category}
+
+    @app.post("/api/admin/reload", dependencies=[Depends(require_pin)])
+    async def reload_items():
+        """Fetch the items again from Zettle (only while the market is closed)."""
+        bridge = state["bridge"]
+        if not bridge:
+            raise HTTPException(400, "Demo mode: items come from config.yaml")
+        if market.running:
+            raise HTTPException(409, "Close the market first")
+        try:
+            items = await bridge.setup()
+        except ZettleError as e:
+            bridge.status.error(f"Reload failed: {e}")
+            raise HTTPException(502, str(e))
+        market.set_drinks(items)
+        return {"ok": True, "items": len(items), "skipped": bridge.skipped}
 
     @app.post("/api/admin/start", dependencies=[Depends(require_pin)])
     async def start():

@@ -63,6 +63,7 @@
         <label class="row" style="gap:6px"><input type="checkbox" id="autoCrash"> Random crashes</label>
         <span class="muted" id="nextCrash"></span>
         <span style="flex:1"></span>
+        <button class="btn" id="reloadBtn" title="Fetch the items again from Zettle (market must be closed)">⟳ Reload items</button>
         <button class="btn stop" id="stopBtn">■ Close beurs</button>
       </div>
       <p class="muted" id="roundInfo" style="margin:10px 0 0"></p>
@@ -92,7 +93,7 @@
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
       <table style="margin-top:12px">
-        <thead><tr><th>Drink</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
+        <thead><tr><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <p class="muted" style="font-size:13px" id="manualNote"></p>
@@ -155,18 +156,27 @@ function confirmClose() {
   setTimeout(() => { delete b.dataset.armed; b.textContent = "■ Close beurs"; }, 4000);
   return false;
 }
+$("reloadBtn").onclick = async () => {
+  const r = await fetch("/api/admin/reload", { method: "POST", headers: { "X-Admin-Pin": PIN } });
+  const j = await r.json().catch(() => ({}));
+  $("reloadBtn").textContent = r.ok ? `⟳ Loaded ${j.items} items` : `⟳ ${j.detail || "Failed"}`;
+  setTimeout(() => $("reloadBtn").textContent = "⟳ Reload items", 4000);
+  loadInfo(); tick();
+};
 async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
 
 async function loadInfo() {
   const info = await api("/api/admin/info");
-  $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${w}</div>`).join("");
+  $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${w}</div>`).join("") +
+    (info.skipped && info.skipped.length ? `<div class="msg" style="margin-top:8px">Not on the beurs (no fixed price in Zettle): ${info.skipped.join(", ")}</div>` : "");
+  $("reloadBtn").hidden = info.mode === "demo";
 }
 
 async function tick() {
   let s; try { s = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); } catch (e) { return; }
   $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
   $("statusText").textContent = s.crash ? "Crash" : s.running ? "Market open" : "Closed";
-  $("startBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
+  $("startBtn").disabled = s.running; $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
   $("autoCrash").checked = s.auto_crash;
   $("nextCrash").textContent = s.next_auto_crash_in != null ? `next random crash in ~${fmtTime(s.next_auto_crash_in)}` : "";
   $("roundInfo").textContent = s.crash ? `Crash: ${fmtTime(s.crash_left)} left` :
@@ -194,7 +204,7 @@ async function tick() {
   $("manualNote").textContent = s.mode === "demo" ? "Manual buttons simulate a sale." :
     "Sales come in from Zettle automatically. Use −1 / +1 only to correct the count.";
   $("rows").innerHTML = s.drinks.map(d => `<tr>
-    <td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
+    <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
     <td class="r num muted">${eur(d.floor)}–${eur(d.ceiling)}</td><td class="r num">${d.sold.toFixed(0)}</td>
     <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>
     <td class="r"><button class="btn small" onclick="sale('${d.id}',-1)">−1</button> <button class="btn small" onclick="sale('${d.id}',1)">+1</button></td></tr>`).join("");

@@ -23,6 +23,7 @@ def cfg():
 
 
 def make(cfg, **market):
+    market.setdefault("jitter", 0)
     for k, v in market.items():
         setattr(cfg.market, k, v)
     clock = Clock()
@@ -52,7 +53,7 @@ def test_demand_raises_price_within_limits(cfg):
     # other drinks went down, but never below their floor
     for s in m.drinks.values():
         assert s.cfg.floor <= s.shown <= s.cfg.ceiling
-    assert m.drinks["wijn"].shown < m.drinks["wijn"].cfg.base
+    assert m.drinks["rood"].shown < m.drinks["rood"].cfg.base
 
 
 def test_decay_back_to_base(cfg):

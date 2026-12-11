@@ -4,14 +4,16 @@
 # demo         : simulated sales, no Zettle at all (for testing / showing off)
 # zettle-read  : read sales from Zettle, never change anything in Zettle
 #                (bartenders type the price from the screen)
-# zettle-write : read sales AND push prices to the allow-listed Zettle products,
+# zettle-write : read sales AND push prices to the beurs items in Zettle,
 #                with a full backup first and restore when the beurs closes
+# In both Zettle modes the items on the screen come straight from your Zettle
+# product library (see zettle.category below) - no need to list them here.
 mode: demo
 
 server:
   host: 0.0.0.0        # 0.0.0.0 = reachable from other devices on the Wi-Fi
   port: 8000           # everything incl. /admin - local network only
-  public_port: 8001    # read-only screens (/ticker, /bar) - this one goes through Pinggy
+  public_port: 8001    # read-only screens (/ticker, /bar) - this one goes through the tunnel
   admin_pin: "1234"    # CHANGE THIS - needed for the /admin page
 
 # Public link for the screens (TV, phones, anyone).
@@ -46,6 +48,11 @@ zettle:
   client_id: ""
   poll_seconds: 5          # how often to check Zettle for new sales
   currency: EUR
+  # Which Zettle products are on the beurs (and may get dynamic prices):
+  #   category: ""        -> every product in your library that has a fixed price
+  #   category: "Drinks"  -> only products in that Zettle category (recommended)
+  category: ""
+  exclude: []              # product names to leave out, e.g. ["Statiegeld", "Muntjes"]
 
 market:
   # Prices are fixed for a "round" so the screen and the till always agree.
@@ -55,7 +62,9 @@ market:
   price_step: 0.05          # prices are rounded to this (EUR)
   decay_minutes: 8          # unsold drinks drift back to base price (time constant)
   noise: 0.01               # small random wiggle per round (fraction of base)
-  cross_effect: 0.35        # when one drink is bought, others drop by this share of its rise
+  jitter: 0.02              # live indicative price wiggle on the charts, per minute
+  cross_effect: 1.0         # when one drink is bought, the others together drop by this share of its rise
+                            # (1.0 = zero-sum: average price stays near normal, popular drinks up, others down)
 
   crash:
     duration_seconds: 150
@@ -64,50 +73,36 @@ market:
     max_minutes_between: 50
     after_crash: 0.5        # after the crash prices restart halfway between floor and base
 
-# One entry per drink on the beurs.
-#  zettle_name : exact product name in Zettle (only these products are ever touched)
-#  base        : normal price
-#  floor/ceiling: limits. Keep floor >= 75% of base (see README, Alcoholwet).
-#  step        : price rise per unit sold
-#  cost        : your purchase cost per unit, used for the margin warning in /admin
+  # Limits for items loaded from Zettle (the Zettle price is the base price)
+  defaults:
+    max_down: 0.25          # floor   = price - 25%  (keep <= 25%, see README: Alcoholwet)
+    max_up: 0.35            # ceiling = price + 35%
+    step_pct: 0.03          # each unit sold raises the price ~3%
+
+# Optional per-item tweaks for Zettle items, matched on the Zettle name
+# ("Product" or "Product Variant"). Leave empty if the defaults are fine.
+overrides: []
+#  - zettle_name: "Heineken"
+#    symbol: HEIN            # ticker code on the screen (otherwise generated)
+#    floor: 1.20
+#    ceiling: 2.20
+#    step: 0.05
+#    cost: 0.55              # purchase cost per unit -> margin in /admin
+#  - zettle_name: "Statiegeld"
+#    hide: true
+
+# DEMO MODE ONLY: the items for demo mode (Zettle modes load them from Zettle).
+#  base: normal price, floor/ceiling: limits, step: rise per unit sold, cost: purchase cost
 drinks:
-  - id: bier
-    name: Bier
-    zettle_name: "Beurs - Bier"
-    base: 1.50
-    floor: 1.15
-    ceiling: 2.00
-    step: 0.05
-    cost: 0.55
-  - id: speciaal
-    name: Speciaalbier
-    zettle_name: "Beurs - Speciaalbier"
-    base: 2.50
-    floor: 1.90
-    ceiling: 3.25
-    step: 0.10
-    cost: 1.20
-  - id: wijn
-    name: Wijn
-    zettle_name: "Beurs - Wijn"
-    base: 2.00
-    floor: 1.50
-    ceiling: 2.60
-    step: 0.05
-    cost: 0.80
-  - id: fris
-    name: Fris
-    zettle_name: "Beurs - Fris"
-    base: 1.00
-    floor: 0.75
-    ceiling: 1.30
-    step: 0.05
-    cost: 0.35
-  - id: radler
-    name: Radler 0.0
-    zettle_name: "Beurs - Radler"
-    base: 1.50
-    floor: 1.15
-    ceiling: 2.00
-    step: 0.05
-    cost: 0.60
+  - {id: bier, name: "Bier", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.55}
+  - {id: speciaal, name: "Speciaalbier", base: 2.50, floor: 1.90, ceiling: 3.35, step: 0.05, cost: 1.20}
+  - {id: ipa, name: "IPA", base: 2.80, floor: 2.10, ceiling: 3.75, step: 0.10, cost: 1.35}
+  - {id: radler, name: "Radler 0.0", base: 1.50, floor: 1.15, ceiling: 2.00, step: 0.05, cost: 0.60}
+  - {id: rood, name: "Wijn Rood", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
+  - {id: wit, name: "Wijn Wit", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
+  - {id: rose, name: "Rosé", base: 2.20, floor: 1.65, ceiling: 2.95, step: 0.05, cost: 0.80}
+  - {id: fris, name: "Fris", base: 1.00, floor: 0.75, ceiling: 1.35, step: 0.05, cost: 0.35}
+  - {id: ijsthee, name: "Ice Tea", base: 1.20, floor: 0.90, ceiling: 1.60, step: 0.05, cost: 0.40}
+  - {id: shot, name: "Shotje", base: 1.80, floor: 1.35, ceiling: 2.40, step: 0.05, cost: 0.60}
+  - {id: mix, name: "Mixdrankje", base: 3.50, floor: 2.65, ceiling: 4.70, step: 0.10, cost: 1.30}
+  - {id: bitter, name: "Bitterballen", base: 3.00, floor: 2.25, ceiling: 4.05, step: 0.10, cost: 1.40}

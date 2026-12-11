@@ -24,6 +24,7 @@ class DrinkConfig:
     step: float
     zettle_name: str = ""
     cost: float = 0.0
+    symbol: str = ""
 
 
 @dataclass
@@ -36,13 +37,36 @@ class CrashConfig:
 
 
 @dataclass
+class LimitDefaults:
+    """Used for items loaded from Zettle (no per-item settings needed)."""
+    max_down: float = 0.25   # floor   = price * (1 - max_down)
+    max_up: float = 0.35     # ceiling = price * (1 + max_up)
+    step_pct: float = 0.03   # rise per unit sold, as share of price
+
+
+@dataclass
+class Override:
+    """Per-item tweaks for Zettle items, matched on the Zettle name."""
+    zettle_name: str
+    symbol: str = ""
+    name: str = ""
+    floor: float | None = None
+    ceiling: float | None = None
+    step: float | None = None
+    cost: float | None = None
+    hide: bool = False
+
+
+@dataclass
 class MarketConfig:
     round_seconds: int = 120
     price_step: float = 0.05
     decay_minutes: float = 8
     noise: float = 0.01
-    cross_effect: float = 0.35
+    jitter: float = 0.02      # live "indicative" price wiggle per minute (share of price)
+    cross_effect: float = 1.0
     crash: CrashConfig = field(default_factory=CrashConfig)
+    defaults: LimitDefaults = field(default_factory=LimitDefaults)
 
 
 @dataclass
@@ -51,6 +75,8 @@ class ZettleConfig:
     client_id: str = ""
     poll_seconds: float = 5
     currency: str = "EUR"
+    category: str = ""            # only products in this Zettle category; "" = whole library
+    exclude: list = field(default_factory=list)   # product names to leave out
 
 
 @dataclass
@@ -81,6 +107,7 @@ class Config:
     zettle: ZettleConfig
     market: MarketConfig
     drinks: list[DrinkConfig]
+    overrides: list[Override] = field(default_factory=list)
     tunnel: TunnelConfig = field(default_factory=TunnelConfig)
     base_dir: Path = Path(".")
     warnings: list[str] = field(default_factory=list)
@@ -116,8 +143,10 @@ def load_config(path: str | Path) -> Config:
 
     market_raw = dict(raw.get("market") or {})
     crash = _build(CrashConfig, market_raw.pop("crash", None))
+    defaults = _build(LimitDefaults, market_raw.pop("defaults", None))
     market = _build(MarketConfig, market_raw)
     market.crash = crash
+    market.defaults = defaults
 
     cfg = Config(
         mode=raw.get("mode", "demo"),
@@ -125,6 +154,7 @@ def load_config(path: str | Path) -> Config:
         zettle=_build(ZettleConfig, raw.get("zettle")),
         market=market,
         drinks=[_build(DrinkConfig, d) for d in raw.get("drinks") or []],
+        overrides=[_build(Override, o) for o in raw.get("overrides") or []],
         tunnel=_build(TunnelConfig, raw.get("tunnel")),
         base_dir=path.parent.resolve(),
     )
@@ -135,17 +165,6 @@ def load_config(path: str | Path) -> Config:
 def validate(cfg: Config) -> None:
     if cfg.mode not in MODES:
         raise ConfigError(f"mode must be one of {MODES}, not {cfg.mode!r}")
-    if not cfg.drinks:
-        raise ConfigError("Add at least one drink.")
-    ids = [d.id for d in cfg.drinks]
-    if len(set(ids)) != len(ids):
-        raise ConfigError("Drink ids must be unique.")
-    if cfg.mode != "demo":
-        names = [d.zettle_name for d in cfg.drinks]
-        if any(not n for n in names):
-            raise ConfigError("Every drink needs a zettle_name in Zettle modes.")
-        if len(set(names)) != len(names):
-            raise ConfigError("zettle_name must be unique per drink.")
     if cfg.tunnel.provider not in TUNNEL_PROVIDERS:
         raise ConfigError(f"tunnel.provider must be one of {TUNNEL_PROVIDERS}")
     if cfg.tunnel.provider == "cloudflare" and bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")) \
@@ -158,8 +177,21 @@ def validate(cfg: Config) -> None:
     c = cfg.market.crash
     if c.min_minutes_between > c.max_minutes_between:
         raise ConfigError("crash.min_minutes_between must be <= max_minutes_between")
+    if cfg.mode == "demo" and not cfg.drinks:
+        raise ConfigError("Demo mode needs a list of drinks.")
+    d = cfg.market.defaults
+    if not (0 <= d.max_down < 1 and d.max_up >= 0 and d.step_pct > 0):
+        raise ConfigError("market.defaults: need 0 <= max_down < 1, max_up >= 0, step_pct > 0")
+    if d.max_down > 0.25 + 1e-9:
+        cfg.warnings.append("market.defaults.max_down is more than 25%. Check your gemeente's rules on alcohol price promotions.")
+    validate_drinks(cfg, cfg.drinks)
 
-    for d in cfg.drinks:
+
+def validate_drinks(cfg: Config, drinks: list[DrinkConfig]) -> None:
+    ids = [d.id for d in drinks]
+    if len(set(ids)) != len(ids):
+        raise ConfigError("Drink ids must be unique.")
+    for d in drinks:
         if not (0 < d.floor <= d.base <= d.ceiling):
             raise ConfigError(f"{d.name}: need 0 < floor <= base <= ceiling")
         if d.step <= 0:

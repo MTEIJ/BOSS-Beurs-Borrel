@@ -4,7 +4,7 @@ Safety rules for zettle-write mode:
   1. Before anything is changed, the full product library is saved to
      backups/products-<time>.json, and the original prices of the beurs drinks to
      backups/active-beurs.json. If that fails, the beurs does not start.
-  2. Only the products named in config.yaml (zettle_name) are ever written.
+  2. Only the items shown on the beurs (zettle.category / exclude) are ever written.
   3. If backups/active-beurs.json already exists (an earlier run was not closed
      properly), the originals in it are kept, never overwritten with beurs prices.
   4. Closing the beurs restores the originals and checks them by reading back.
@@ -19,7 +19,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .config import Config
+import math
+
+from .config import Config, ConfigError, DrinkConfig, validate_drinks
 from .market import Market
 from .zettle import ZettleClient, ZettleError
 
@@ -75,7 +77,9 @@ class ZettleBridge:
         self.write = cfg.mode == "zettle-write"
         self.backup_dir = backup_dir
         self.status = Status()
-        self.products: dict[str, dict] = {}   # drink id -> {"product_uuid", "variant_uuid", "original"}
+        self.products: dict[str, dict] = {}   # item id -> {"product_uuid", "variant_uuid", "original", "name"}
+        self.drinks: list[DrinkConfig] = []
+        self.skipped: list[str] = []
         self.pushed: dict[str, int] = {}      # drink id -> cents last written
         self.since_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         self._push_lock = asyncio.Lock()
@@ -85,67 +89,121 @@ class ZettleBridge:
         return self.backup_dir / "active-beurs.json"
 
     # ------------------------------------------------------------------ setup
-    async def setup(self) -> None:
-        """Find the beurs products in Zettle and (write mode) make the backup."""
-        library = await self.client.list_products()
-        by_name: dict[str, list[dict]] = {}
-        for p in library:
-            by_name.setdefault(_norm(p.get("name", "")), []).append(p)
+    def _limits(self, base: float) -> tuple[float, float, float]:
+        d, step = self.cfg.market.defaults, self.cfg.market.price_step
+        floor = max(step, math.ceil(round(base * (1 - d.max_down) / step, 6)) * step)
+        ceiling = math.floor(round(base * (1 + d.max_up) / step, 6)) * step
+        floor, ceiling = round(min(floor, base), 2), round(max(ceiling, base), 2)
+        rise = max(step, round(base * d.step_pct / step) * step)
+        return floor, ceiling, round(rise, 2)
 
-        problems = []
-        for d in self.cfg.drinks:
-            matches = by_name.get(_norm(d.zettle_name), [])
-            if len(matches) != 1:
-                problems.append(f"{d.zettle_name!r}: found {len(matches)} products with that name (need exactly 1)")
+    def build_catalogue(self, library: list[dict], originals: dict | None = None) -> tuple[list[DrinkConfig], list[str]]:
+        """Turn the Zettle product library into beurs items.
+
+        Every variant with a fixed price becomes one item. `originals` (variant uuid -> cents)
+        replaces the current Zettle price, used when an earlier beurs was not closed properly.
+        """
+        z = self.cfg.zettle
+        cat = _norm(z.category)
+        excluded = {_norm(x) for x in z.exclude}
+        overrides = {_norm(o.zettle_name): o for o in self.cfg.overrides}
+        items, skipped = [], []
+        self.products = {}
+        for p in library:
+            pname = (p.get("name") or "").strip()
+            pcat = _norm(((p.get("category") or {}).get("name")) or "")
+            if cat and pcat != cat:
                 continue
-            p = matches[0]
+            if _norm(pname) in excluded:
+                continue
             variants = p.get("variants") or []
-            if len(variants) != 1:
-                problems.append(f"{d.zettle_name!r}: has {len(variants)} variants (need exactly 1)")
-                continue
-            v = variants[0]
-            price = (v.get("price") or {}).get("amount")
-            self.products[d.id] = {
-                "name": p.get("name"),
-                "product_uuid": p["uuid"],
-                "variant_uuid": v["uuid"],
-                "original": price,  # cents, or None for "price at checkout"
-            }
-        if problems:
-            raise ZettleError("Zettle products not set up correctly:\n  " + "\n  ".join(problems))
+            for v in variants:
+                vname = (v.get("name") or "").strip()
+                name = pname if len(variants) == 1 or not vname else f"{pname} {vname}"
+                o = overrides.get(_norm(name)) or overrides.get(_norm(pname))
+                if o and o.hide:
+                    continue
+                cents = (v.get("price") or {}).get("amount")
+                if originals and v.get("uuid") in originals:
+                    cents = originals[v["uuid"]]
+                if not isinstance(cents, (int, float)) or cents <= 0:
+                    skipped.append(name)
+                    continue
+                base = cents / 100
+                floor, ceiling, step = self._limits(base)
+                cost = ((v.get("costPrice") or {}).get("amount") or 0) / 100
+                if o:
+                    floor = o.floor if o.floor is not None else floor
+                    ceiling = o.ceiling if o.ceiling is not None else ceiling
+                    step = o.step if o.step is not None else step
+                    cost = o.cost if o.cost is not None else cost
+                did = v["uuid"]
+                items.append(DrinkConfig(
+                    id=did, name=(o.name if o and o.name else name), base=base, floor=floor, ceiling=ceiling,
+                    step=step, zettle_name=name, cost=cost, symbol=(o.symbol if o else ""),
+                ))
+                self.products[did] = {
+                    "name": name,
+                    "product_uuid": p["uuid"],
+                    "variant_uuid": v["uuid"],
+                    "original": int(cents),
+                }
+        return items, skipped
+
+    async def setup(self) -> list[DrinkConfig]:
+        """Load the items from Zettle and (write mode) make the backup. Returns the items."""
+        library = await self.client.list_products()
+
+        originals = None
+        if self.write and self.active_file.exists():
+            old = json.loads(self.active_file.read_text())
+            originals = {info["variant_uuid"]: info["original"] for info in old.get("drinks", {}).values()
+                         if info.get("original") is not None}
+
+        items, skipped = self.build_catalogue(library, originals)
+        if not items:
+            where = f"category {self.cfg.zettle.category!r}" if self.cfg.zettle.category else "the product library"
+            raise ZettleError(f"No products with a fixed price found in {where}.")
+        try:
+            validate_drinks(self.cfg, items)
+        except ConfigError as e:
+            raise ZettleError(str(e)) from e
+        self.drinks = items
+        self.skipped = skipped
+        note = f" ({len(skipped)} without fixed price skipped)" if skipped else ""
 
         if not self.write:
-            self.status.good(f"Connected (read-only), watching {len(self.products)} drinks")
-            return
+            self.status.good(f"Connected (read-only), {len(items)} items loaded{note}")
+            return items
 
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         full = self.backup_dir / f"products-{stamp}.json"
         full.write_text(json.dumps(library, indent=2, ensure_ascii=False))
         self.status.backup_file = str(full)
-
-        if self.active_file.exists():
-            # An earlier beurs was not closed properly: its file holds the TRUE originals.
-            old = json.loads(self.active_file.read_text())
-            for did, info in old.get("drinks", {}).items():
-                if did in self.products and info.get("product_uuid") == self.products[did]["product_uuid"]:
-                    self.products[did]["original"] = info["original"]
+        if originals and not getattr(self, "_setup_done", False):
             self.status.errors.insert(0, {"t": time.time(), "text":
                 "Previous beurs was not closed properly - using original prices from that backup."})
         self.active_file.write_text(json.dumps(
             {"created": stamp, "full_backup": full.name, "drinks": self.products}, indent=2, ensure_ascii=False))
         self.status.restored = False
-        self.status.good(f"Connected, backup saved ({full.name}), managing {len(self.products)} drinks")
+        self._setup_done = True
+        self.status.good(f"Connected, backup saved ({full.name}), {len(items)} items loaded{note}")
+        return items
 
     # ------------------------------------------------------------------ sales
     async def poll(self) -> int:
-        uuid_to_drink = {v["product_uuid"]: k for k, v in self.products.items()}
-        name_to_drink = {_norm(d.zettle_name): d.id for d in self.cfg.drinks}
+        per_product: dict[str, list[str]] = {}
+        for k, v in self.products.items():
+            per_product.setdefault(v["product_uuid"], []).append(k)
         purchases = await self.client.new_purchases(self.since_iso)
         n = 0
         for p in purchases:
             for line in p.lines:
-                did = uuid_to_drink.get(line.get("productUuid")) or name_to_drink.get(_norm(line.get("name", "")))
+                did = line.get("variantUuid") if line.get("variantUuid") in self.products else None
+                if not did:
+                    same = per_product.get(line.get("productUuid"), [])
+                    did = same[0] if len(same) == 1 else None
                 if not did:
                     continue  # not a beurs drink: ignore
                 try:
@@ -159,6 +217,18 @@ class ZettleBridge:
         return n
 
     # ------------------------------------------------------------------ prices
+    async def _write_group(self, library: dict, changes: dict[str, int | None]) -> None:
+        """changes: drink id -> cents (None = remove price). One PUT per product."""
+        by_product: dict[str, dict[str, int | None]] = {}
+        for did, cents in changes.items():
+            info = self.products[did]
+            by_product.setdefault(info["product_uuid"], {})[info["variant_uuid"]] = cents
+        for puuid, vchanges in by_product.items():
+            product = library.get(puuid)
+            if not product:
+                raise ZettleError(f"Product {puuid} disappeared from Zettle")
+            await self.client.set_variant_prices(product, vchanges, self.cfg.zettle.currency)
+
     async def push_prices(self, prices: dict[str, float]) -> None:
         if not self.write:
             return
@@ -168,13 +238,8 @@ class ZettleBridge:
             if not todo:
                 return
             library = {p["uuid"]: p for p in await self.client.list_products()}
-            for did, cents in todo.items():
-                info = self.products[did]
-                product = library.get(info["product_uuid"])
-                if not product:
-                    raise ZettleError(f"{info['name']!r} disappeared from Zettle")
-                await self.client.set_variant_price(product, info["variant_uuid"], cents, self.cfg.zettle.currency)
-                self.pushed[did] = cents
+            await self._write_group(library, todo)
+            self.pushed.update(todo)
             self.status.last_push = time.time()
 
     async def restore(self) -> bool:
@@ -182,46 +247,27 @@ class ZettleBridge:
         if not self.write:
             return True
         async with self._push_lock:
+            def current(library, info):
+                product = library.get(info["product_uuid"]) or {}
+                v = next((v for v in product.get("variants", []) if v["uuid"] == info["variant_uuid"]), None)
+                return ((v or {}).get("price") or {}).get("amount")
+
             library = {p["uuid"]: p for p in await self.client.list_products()}
-            for did, info in self.products.items():
-                product = library.get(info["product_uuid"])
-                if product is None:
-                    continue
-                orig = info["original"]
-                variant = next(v for v in product["variants"] if v["uuid"] == info["variant_uuid"])
-                current = (variant.get("price") or {}).get("amount")
-                if current == orig:
-                    continue
-                if orig is None:
-                    # originally "price at checkout": remove the price again (merge patch null)
-                    variants = json.loads(json.dumps(product["variants"]))
-                    for v in variants:
-                        if v["uuid"] == info["variant_uuid"]:
-                            v["price"] = None
-                    r = await self.client._request(
-                        "PUT", f"{self.client.products_url}/organizations/self/products/v2/{product['uuid']}",
-                        json={"variants": variants})
-                    if r.status_code not in (200, 204):
-                        raise ZettleError(f"Restoring {info['name']!r} failed ({r.status_code})")
-                else:
-                    await self.client.set_variant_price(product, info["variant_uuid"], orig, self.cfg.zettle.currency)
+            todo = {did: info["original"] for did, info in self.products.items()
+                    if info["product_uuid"] in library and current(library, info) != info["original"]}
+            if todo:
+                await self._write_group(library, todo)
             self.pushed.clear()
 
-            # verify
             library = {p["uuid"]: p for p in await self.client.list_products()}
-            wrong = []
-            for did, info in self.products.items():
-                product = library.get(info["product_uuid"])
-                variant = next((v for v in (product or {}).get("variants", []) if v["uuid"] == info["variant_uuid"]), None)
-                current = ((variant or {}).get("price") or {}).get("amount")
-                if current != info["original"]:
-                    wrong.append(f"{info['name']}: is {current}, should be {info['original']}")
+            wrong = [f"{info['name']}: is {current(library, info)}, should be {info['original']}"
+                     for info in self.products.values() if current(library, info) != info["original"]]
             if wrong:
-                self.status.error("Restore check failed: " + "; ".join(wrong))
+                self.status.error("Restore check failed: " + "; ".join(wrong[:5]))
                 self.status.restored = False
                 return False
-            done = self.backup_dir / f"restored-{datetime.now():%Y%m%d-%H%M%S}.json"
-            self.active_file.replace(done)
+            if self.active_file.exists():
+                self.active_file.replace(self.backup_dir / f"restored-{datetime.now():%Y%m%d-%H%M%S}.json")
             self.status.restored = True
             self.status.good("All prices restored and checked")
             return True
@@ -246,7 +292,7 @@ class DemoSimulator:
         n = int(expected) + (1 if self.rng.random() < expected % 1 else 0)
         drinks = list(self.market.drinks.values())
         for _ in range(n):
-            weights = [max(0.05, (2 * s.cfg.base - s.shown) / s.cfg.base) ** 3 * (1.5 if s.cfg.id == "bier" else 1)
+            weights = [max(0.05, (2 * s.cfg.base - s.shown) / s.cfg.base) ** 3 * (1.5 if s is drinks[0] else 1)
                        for s in drinks]
             s = self.rng.choices(drinks, weights)[0]
             self.market.record_sale(s.cfg.id, 1)

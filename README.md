@@ -2,7 +2,7 @@
 
 A stock-exchange borrel for **BOSS – Borrelcommissie S.A. Astatine**. Drink prices move with demand: popular drinks get more expensive, ignored drinks get cheaper, and every so often the market **crashes** and everything drops to its floor price.
 
-- **TV ticker** – live prices, charts, a market-crash screen with a siren, and a QR code to follow along on your phone
+- **TV ticker** – a trading-floor screen: BOSS INDEX, a board with every item (pages automatically when there are many), a big rotating chart with smooth curves, top gainers / best deals / most traded, a ticker tape, a market-crash screen with siren, and a QR code. Works on phones too.
 - **Admin panel** – open/close the market, crash button, random crashes, sales and margin per drink
 - **Bar price list** – a simple phone or tablet view for the bartenders
 - **Zettle** – reads sales automatically and can push the prices into your Zettle till, with a backup and automatic restore
@@ -31,26 +31,34 @@ In `mode: demo` the app simulates sales, so you can try out crashes and pricing 
 |---|---|
 | `base`, `floor`, `ceiling` | Normal price and the hard limits per drink |
 | `step` | Price rise for every unit sold |
-| `cross_effect` | When one drink is bought, the others get a little cheaper |
+| `cross_effect` | When one drink is bought, the others together get cheaper by this share of its rise (1.0 = zero-sum, the average price stays around normal) |
+| `jitter` | Small live movement of the *indicative* price on the charts, so the market always looks alive |
 | `decay_minutes` | Unsold drinks drift back to their base price |
 | `round_seconds` | Prices are fixed per round (default 2 min), so the screen and the till always agree |
 | `crash.*` | Crash length, random crashes, and where prices restart after a crash |
 
-During a crash every drink sits at its floor. Afterwards prices restart halfway between floor and base.
+The charts show the **indicative** price (moves continuously); the price you pay is fixed per round and shown as the white tag and on the board. During a crash every drink sits at its floor. Afterwards prices restart halfway between floor and base.
 
 **Alcoholwet:** some municipalities restrict alcohol price promotions in bars (e.g. Amsterdam bans happy hours). The app warns you if a floor is more than 25% below base. Check the APV of your gemeente, and present the night as a game, not as cheap drinks.
 
 ## Connecting Zettle
 
-### 1. Create the beurs products (once)
-In Zettle, add one product per drink, named exactly like `zettle_name` in the config (`Beurs - Bier`, `Beurs - Wijn`, …), each with **one** variant. Put them in their own category. The app **only ever touches these products**. Your normal products are never written.
+### 1. Which items are on the beurs
+The items come **straight from your Zettle product library** - you don't list them in the config:
+- `zettle.category: ""` → every product with a fixed price. `zettle.category: "Drinks"` → only that Zettle category (recommended, so merch or deposits stay off the screen).
+- Every **variant** with a fixed price becomes its own item (e.g. *Wijn Rood*, *Wijn Wit*). Products with "price at checkout" are skipped and listed in /admin.
+- `zettle.exclude` leaves products out; `overrides` lets you hide an item or set its ticker symbol, floor, ceiling, step or cost.
+- Each item's Zettle price is its opening price; floor/ceiling/step come from `market.defaults` (−25% / +35% / 3% per sale).
+- Changed something in Zettle? Press **Reload items** in /admin (while the market is closed).
+
+In `zettle-write` mode **only these beurs items** get dynamic prices; everything else in Zettle is never written.
 
 ### 2. API key
 On my.zettle.com, go to *Apps → API keys* and create a key:
 
 | Mode | Tick |
 |---|---|
-| `zettle-read` – sales only, bartenders type the price | **READ:PURCHASE** |
+| `zettle-read` – sales only, bartenders type the price | **READ:PURCHASE, READ:PRODUCT** |
 | `zettle-write` – app also sets the prices in Zettle | **READ:PURCHASE, READ:PRODUCT, WRITE:PRODUCT** |
 
 Save the key in `zettle_api_key.txt` next to `config.yaml` (it's git-ignored), or in the `ZETTLE_API_KEY` environment variable. If the app can't read the client ID from the key, copy it into `zettle.client_id`.
