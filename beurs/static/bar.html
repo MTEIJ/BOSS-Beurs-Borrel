@@ -19,17 +19,58 @@
   li .n { font-weight: 700; display: flex; align-items: center; gap: .5em; }
   li .n img, li .n .ph { width: 1.6em; height: 1.6em; border-radius: 6px; object-fit: cover; background: #2a161b; } li .p { font-size: 1.5em; font-weight: 800; }
   li .t { font-size: .6em; margin-left: .4em; }
+  #snd { background: rgba(0,0,0,.25); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: .25em .7em; font-size: .6em; }
+  .alert { display: none; position: sticky; top: 0; z-index: 5; margin: 0; padding: .7em .8em .8em; background: var(--gold); color: #1a0d00;
+           box-shadow: 0 .3em 1em rgba(0,0,0,.5); animation: pulse 1.1s ease-in-out infinite; }
+  .alert.show { display: block; }
+  .alert.wait { background: #cfc6b2; animation: none; }
+  @keyframes pulse { 50% { background: #ffe39a; } }
+  .alert h2 { margin: 0 0 .2em; font-size: 1.05em; }
+  .alert p { margin: 0 0 .4em; font-size: .62em; font-weight: 600; }
+  .alert .ch { font-size: .62em; font-family: var(--mono); font-weight: 700; display: flex; flex-wrap: wrap; gap: .2em 1.2em; margin-bottom: .5em; }
+  .alert button { font-size: .7em; font-weight: 800; border: 0; border-radius: .5em; padding: .5em 1.4em; background: #1a0d00; color: #fff; }
+  li.chg { background: rgba(243,201,105,.14); }
   .warn { margin: .6em .8em; padding: .5em .7em; border-radius: 8px; background: rgba(215,38,61,.25); border: 1px solid var(--down); font-size: .65em; display: none; }
 </style>
 </head>
 <body>
-<header><img src="/static/logo.png" alt=""><h1>Prices now</h1><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+<header><img src="/static/logo.png" alt=""><h1>Prices now</h1><button id="snd">🔈 Sound</button><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+<div class="alert" id="alert"><h2 id="alertTitle"></h2><p id="alertText"></p><div class="ch" id="alertList"></div><button id="alertOk">✓ Done</button></div>
 <div class="info" id="info"></div>
 <div class="warn" id="warn">Zettle connection problem - check /admin. Use the prices on this screen.</div>
 <ul id="list"></ul>
 <script>
 const $ = (id) => document.getElementById(id);
 const eur = (x) => "€" + x.toFixed(2).replace(".", ",");
+let prevPrices = null, pending = null, changedIds = new Set(), audio = null;
+$("snd").onclick = () => { try { audio = new (window.AudioContext || window.webkitAudioContext)(); $("snd").textContent = "🔊 Sound on"; } catch (e) {} };
+function beep() {
+  if (!audio) return;
+  [0, .22, .44].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + t;
+    o.frequency.value = 1046; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.2, at); g.gain.exponentialRampToValueAtTime(.0001, at + .18); o.start(at); o.stop(at + .2); });
+}
+$("alertOk").onclick = () => { pending = null; changedIds.clear(); $("alert").classList.remove("show"); tick(); };
+function checkChanges(s) {
+  const now = Object.fromEntries(s.drinks.map(d => [d.id, d.price]));
+  if (prevPrices) {
+    const ch = s.drinks.filter(d => prevPrices[d.id] !== undefined && Math.abs(prevPrices[d.id] - d.price) > 1e-9);
+    if (ch.length) {
+      pending = { at: s.now, items: ch.map(d => ({ name: d.name, from: prevPrices[d.id], to: d.price })), crash: s.crash };
+      ch.forEach(d => changedIds.add(d.id));
+      beep();
+    }
+  }
+  prevPrices = now;
+  if (!pending) return;
+  const write = s.mode === "zettle-write", pushed = s.sync && s.sync.last_push && s.sync.last_push >= pending.at - 1;
+  const a = $("alert");
+  a.classList.add("show"); a.classList.toggle("wait", write && !pushed);
+  $("alertTitle").textContent = pending.crash ? "💥 CRASH – new prices" : "New prices";
+  $("alertText").textContent = !write ? "Use the prices below." :
+    pushed ? "Zettle is updated: refresh the product library in the Zettle app now (or close and reopen the app), then tap Done."
+           : "Sending the new prices to Zettle…";
+  $("alertList").innerHTML = pending.items.slice(0, 12).map(c => `<span>${c.name} ${eur(c.from)}→${eur(c.to)}</span>`).join("") + (pending.items.length > 12 ? `<span>+${pending.items.length - 12} more</span>` : "");
+}
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 async function tick() {
   let s; try { s = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); } catch (e) { return; }
@@ -40,9 +81,10 @@ async function tick() {
     s.next_round_in != null ? `<span>Prices valid for</span><span class="num">${fmtTime(s.next_round_in)}</span>` :
     s.running ? "<span>Live prices</span>" : "<span>Market closed - normal prices</span>";
   $("warn").style.display = s.sync && s.sync.ok === false && s.mode !== "demo" ? "block" : "none";
+  if (s.running) checkChanges(s); else { prevPrices = null; }
   const groups = [];
   s.drinks.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
-  const row = d => `<li><span class="n">${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph"></span>`}${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`;
+  const row = d => `<li class="${changedIds.has(d.id) ? "chg" : ""}"><span class="n">${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph"></span>`}${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`;
   $("list").innerHTML = groups.map(g => (groups.length > 1 ? `<li class="h">${g.cat}</li>` : "") + g.items.map(row).join("")).join("");
 }
 tick(); setInterval(tick, 1000);
