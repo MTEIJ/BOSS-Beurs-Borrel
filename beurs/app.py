@@ -14,7 +14,7 @@ import httpx
 import qrcode
 import qrcode.image.svg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -202,6 +202,56 @@ def add_security_headers(app: FastAPI) -> None:
         return resp
 
 
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def via_tunnel(request) -> bool:
+    """Request that came in through cloudflared (it connects from this laptop and Cloudflare adds CF-Connecting-IP)."""
+    return bool(request.client and request.client.host in LOOPBACK and request.headers.get("cf-connecting-ip"))
+
+
+def client_ip(request) -> str:
+    if via_tunnel(request):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "?"
+
+
+def access_verifier(team: str, aud: str):
+    """Checks the Cloudflare Access login token (Cf-Access-Jwt-Assertion) against the team's public keys."""
+    if not (team and aud):
+        return None
+    import jwt
+    team = team.strip().removeprefix("https://").split(".")[0]
+    issuer = f"https://{team}.cloudflareaccess.com"
+    keys = jwt.PyJWKClient(f"{issuer}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600)
+
+    def verify(token: str) -> bool:
+        try:
+            key = keys.get_signing_key_from_jwt(token).key
+            jwt.decode(token, key, algorithms=["RS256"], audience=aud, issuer=issuer)
+            return True
+        except Exception as e:  # expired, wrong audience, forged, ...
+            log.warning("Cloudflare Access token rejected: %s", e)
+            return False
+    return verify
+
+
+def add_access_guard(app: FastAPI, cfg: Config) -> None:
+    """Everything that arrives through the tunnel on the main app must carry a valid Cloudflare Access login."""
+    app.state.verify_access = access_verifier(cfg.server.access_team, cfg.server.access_aud)
+
+    @app.middleware("http")
+    async def _access(request, call_next):
+        if via_tunnel(request):
+            verify = app.state.verify_access
+            token = request.headers.get("cf-access-jwt-assertion", "")
+            if verify is None:
+                return PlainTextResponse("This private link is not protected by Cloudflare Access yet - see SECURITY.md.", 403)
+            if not token or not await asyncio.to_thread(verify, token):
+                return PlainTextResponse("Not logged in via Cloudflare Access.", 403)
+        return await call_next(request)
+
+
 def create_app(cfg: Config, **kw) -> FastAPI:
     """Backwards-compatible: just the main (LAN) app."""
     return create_apps(cfg, **kw)[0]
@@ -297,6 +347,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     app = FastAPI(title="BOSS Beurs Borrel", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     add_security_headers(app)
+    add_access_guard(app, cfg)
     app.state.market = market
     app.state.runtime = state
 
@@ -305,7 +356,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     MAX_FAILS, WINDOW, LOCK = 5, 300, 300
 
     def _check(request: Request, given: str, allowed: list[str]) -> None:
-        ip = request.client.host if request.client else "?"
+        ip = client_ip(request)
         now = time.time()
         recent = [t for t in failures.get(ip, []) if now - t < WINDOW]
         if len(recent) >= MAX_FAILS and now - recent[-1] < LOCK:

@@ -45,18 +45,27 @@ async def main(config_path: Path) -> int:
 
     main_app, public_app = create_apps(cfg)
     s = cfg.server
-    main_srv = uvicorn.Server(uvicorn.Config(main_app, host=s.host, port=s.port, log_level="warning"))
+    # with a private link, admin/till go through the tunnel: don't open port 8000 to the (shared) Wi-Fi
+    host = "127.0.0.1" if s.private_hostname else s.host
+    main_srv = uvicorn.Server(uvicorn.Config(main_app, host=host, port=s.port, log_level="warning"))
     pub_srv = uvicorn.Server(uvicorn.Config(public_app, host="127.0.0.1", port=s.public_port, log_level="warning"))
     pub_srv.install_signal_handlers = lambda: None  # main server handles Ctrl+C
 
     ip = lan_ip()
+    if s.private_hostname:
+        base = "https://" + s.private_hostname.strip().removeprefix("https://").rstrip("/")
+        lines = (f"   Admin (Access login)  {base}/admin   (on this laptop: http://127.0.0.1:{s.port}/admin)\n"
+                 f"   TV ticker             public link below, or http://127.0.0.1:{s.port}/ticker on this laptop\n"
+                 f"   Till (tablet app)     {base}   <- type this address in the BOSS Beurs Kassa app")
+    else:
+        lines = (f"   Admin (keep private)  http://{ip}:{s.port}/admin\n"
+                 f"   TV ticker (local)     http://{ip}:{s.port}/ticker\n"
+                 f"   Till (tablet app)     http://{ip}:{s.port}   <- type this address in the BOSS Beurs Kassa app")
     print(f"""
   ==============================================
    BOSS BEURS BORREL  -  mode: {cfg.mode}
   ==============================================
-   Admin (keep private)  http://{ip}:{s.port}/admin
-   TV ticker (local)     http://{ip}:{s.port}/ticker
-   Till (tablet app)     http://{ip}:{s.port}   <- type this address in the BOSS Beurs Kassa app
+{lines}
    Public link           {('shown in /admin once ' + cfg.tunnel.provider + ' is connected') if cfg.tunnel.provider != 'none' else 'off (tunnel.provider: none)'}
 
    Admin PIN: {s.admin_pin}   Till PIN: {s.till_pin or "(same as admin - set server.till_pin)"}

@@ -98,6 +98,11 @@ class ServerConfig:
     public_port: int = 8001
     admin_pin: str = "1234"
     till_pin: str = ""        # PIN for the tablet till only (no admin rights); empty = admin PIN
+    # Private link for admin + till through the Cloudflare tunnel (e.g. boss-kassa.mteij.nl), for
+    # networks like eduroam. Must be protected with Cloudflare Access (access_team + access_aud).
+    private_hostname: str = ""
+    access_team: str = ""     # <team>.cloudflareaccess.com
+    access_aud: str = ""      # "Application Audience (AUD) Tag" of the Access application
 
 
 TUNNEL_PROVIDERS = ("none", "cloudflare", "wormhole", "pinggy", "tailscale")
@@ -194,6 +199,9 @@ def validate(cfg: Config) -> None:
         cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set server.till_pin so the tablet can't change prices.")
     elif str(cfg.server.till_pin) == str(cfg.server.admin_pin):
         cfg.warnings.append("server.till_pin is the same as the admin PIN - make them different.")
+    if cfg.server.private_hostname and not (cfg.server.access_team and cfg.server.access_aud):
+        cfg.warnings.append("server.private_hostname is set but Cloudflare Access is not (access_team / access_aud): "
+                            "the private link will refuse everything until it is protected.")
     if cfg.server.port == cfg.server.public_port:
         raise ConfigError("server.port and server.public_port must differ")
     if cfg.market.price_step <= 0:

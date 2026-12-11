@@ -67,3 +67,64 @@ def test_image_proxy_only_zettle_hosts(tmp_path):
         did = next(iter(m.drinks))
         m.drinks[did].cfg.image = "https://evilzettle.com/x.jpg"
         assert c.get(f"/img/{did}").status_code == 404
+
+
+# ---- private link through the tunnel (eduroam): Cloudflare Access is required
+TUNNEL = ("127.0.0.1", 50000)     # cloudflared connects from the laptop itself
+
+
+def _keys():
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def _token(key, aud="AUD1", team="boss", exp=3600):
+    import time, jwt
+    return jwt.encode({"aud": [aud], "iss": f"https://{team}.cloudflareaccess.com", "email": "bar@boss.nl",
+                       "exp": int(time.time()) + exp}, key, algorithm="RS256", headers={"kid": "k1"})
+
+
+def _fake_jwks(monkeypatch, key):
+    import jwt
+
+    class FakeJWK:
+        def __init__(self, *a, **kw): pass
+        def get_signing_key_from_jwt(self, token):
+            return type("K", (), {"key": key.public_key()})()
+    monkeypatch.setattr(jwt, "PyJWKClient", FakeJWK)
+
+
+def test_tunnel_requests_need_cloudflare_access(tmp_path, monkeypatch):
+    from beurs.app import access_verifier
+    good, evil = _keys(), _keys()
+    _fake_jwks(monkeypatch, good)
+    cfg, main, public = setup(tmp_path)
+    via = {"CF-Connecting-IP": "203.0.113.9"}
+    with TestClient(main, client=TUNNEL) as c:
+        # not configured yet: everything through the tunnel is refused, local use still works
+        assert c.get("/admin", headers=via).status_code == 403
+        assert c.get("/api/state", headers=ADMIN).status_code == 200
+        main.state.verify_access = access_verifier("boss", "AUD1")
+        assert c.get("/api/state", headers=via).status_code == 403                                   # no login
+        assert c.get("/api/state", headers={**via, "Cf-Access-Jwt-Assertion": _token(evil)}).status_code == 403  # forged
+        assert c.get("/api/state", headers={**via, "Cf-Access-Jwt-Assertion": _token(good, aud="X")}).status_code == 403
+        assert c.get("/api/state", headers={**via, "Cf-Access-Jwt-Assertion": _token(good, exp=-60)}).status_code == 403
+        ok = {**via, "Cf-Access-Jwt-Assertion": _token(good)}
+        assert c.get("/api/state", headers=ok).status_code == 200
+        assert c.get("/api/state", headers={**ok, **ADMIN}).json().get("pnl") is not None
+
+
+def test_lockout_is_per_real_visitor_behind_the_tunnel(tmp_path, monkeypatch):
+    from beurs.app import access_verifier
+    key = _keys()
+    _fake_jwks(monkeypatch, key)
+    cfg, main, public = setup(tmp_path)
+    main.state.verify_access = access_verifier("boss", "AUD1")
+    tok = _token(key)
+    a = {"CF-Connecting-IP": "203.0.113.1", "Cf-Access-Jwt-Assertion": tok}
+    b = {"CF-Connecting-IP": "203.0.113.2", "Cf-Access-Jwt-Assertion": tok}
+    with TestClient(main, client=TUNNEL) as c:
+        for i in range(6):
+            last = c.post("/api/admin/start", headers={**a, "X-Admin-Pin": f"00{i}"}).status_code
+        assert last == 429
+        assert c.post("/api/pos/quote", headers={**b, "X-Admin-Pin": "7777"}, json={"lines": []}).status_code != 429

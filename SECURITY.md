@@ -30,9 +30,11 @@ Tests for these are in `tests/test_security.py`.
 
 ## What the board must do
 
-1. **Own network for the bar.** Put the laptop, tablet and TV on a separate network (a laptop hotspot or a
-   small router), **not** on the association or guest Wi-Fi that members use. This is the main protection:
-   the PINs travel unencrypted on the local network.
+1. **Everything on eduroam: use the private link.** Eduroam is shared with thousands of students and
+   usually blocks devices from reaching each other, so the tablet can't talk to the laptop directly.
+   Instead, admin and till go through the Cloudflare tunnel on a **private link** (HTTPS), behind a
+   **Cloudflare Access** login. Port 8000 is then only open on the laptop itself. Set-up, once, *in this
+   order* (see "Private link on eduroam" below).
 2. **PINs.** Admin PIN ≥ 6 digits, only for the BoCo members running the beurs. Bartenders get the
    **till PIN** only. Change both after a borrel if someone outside the BoCo saw them. Lock the tablet
    (⋮ → Lock) and the laptop when unattended.
@@ -49,6 +51,24 @@ Tests for these are in `tests/test_security.py`.
 7. **Reconcile** card payments: after the borrel, compare the "card" total in the CSV export with the
    Zettle report for that evening.
 
+## Private link on eduroam (one-time setup)
+
+1. **Cloudflare Access first.** dash.cloudflare.com → Zero Trust → Access → Applications → *Add an
+   application* → *Self-hosted*. Name `BOSS Kassa`, domain `boss-kassa.mteij.nl`, session duration e.g.
+   7 days. Policy: *Allow*, include *Emails* = the BoCo members' addresses and one bar address for the
+   tablet. Login method: *One-time PIN* (code by e-mail).
+2. Copy the application's **Application Audience (AUD) Tag** to `server.access_aud` in `config.yaml`, and
+   your Zero Trust **team name** (`<team>.cloudflareaccess.com`, under Settings) to `server.access_team`.
+3. **Then the route.** Networks → Tunnels → boss-beurs → *Published application routes* → add
+   `boss-kassa.mteij.nl` → `http://localhost:8000`. Set `server.private_hostname: boss-kassa.mteij.nl`.
+4. Restart the app. In the tablet app, use **Change server** → `https://boss-kassa.mteij.nl`, log in
+   once with the bar e-mail code, then the till PIN. Admin works from any device at
+   `https://boss-kassa.mteij.nl/admin` (Access login + admin PIN).
+
+The app checks the Access login itself too: anything that arrives through the tunnel without a valid
+Access token is refused (also when Access is forgotten or misconfigured). The TV uses the public
+link (`https://boss-beurs.mteij.nl/ticker`). Everything needs internet, but so do card payments.
+
 ## Privacy (AVG/GDPR)
 
 | Data | Where | Personal data? |
@@ -57,7 +77,8 @@ Tests for these are in `tests/test_security.py`.
 | Card payments | Zettle/PayPal (your existing payment provider) | Yes, but processed by Zettle as before; the beurs system stores no card data |
 | Product library backup (`backups/`) | Laptop | No |
 | Public screen (`/ticker`) | Via Cloudflare | Shows no personal data; Cloudflare sees visitors' IP addresses as part of its service |
-| Admin/till PIN attempts | Laptop log (console) | IP address of the device on the local network, not stored to file |
+| Admin/till PIN attempts | Laptop log (console) | IP address of the device, not stored to file |
+| Cloudflare Access login | Cloudflare | E-mail address of BoCo members / bar account (login log at Cloudflare) |
 
 No new processing of member data, so no change to the association's processing register is needed for the
 beurs itself. If you use the public link, mention Cloudflare (hosting of the public screen) where your
@@ -65,7 +86,10 @@ privacy statement lists service providers. Keep the CSV exports like other bar a
 
 ## Remaining risks (accepted / for later)
 
-- Plain HTTP on the local network (mitigated by a separate network).
+- Without the private link (LAN mode), the PINs travel as plain HTTP on the local network; only use LAN
+  mode on a network of your own. With the private link everything is HTTPS.
+- If the internet or Cloudflare is down during a borrel, the till can't reach the laptop (card payments
+  wouldn't work then either).
 - Someone with the till PIN can book fake **cash** sales; this only affects the statistics, not money.
   Card payments always go through Zettle and can be reconciled.
 - `start.bat` downloads the latest `uv` and `cloudflared` from GitHub (HTTPS) without pinned versions or

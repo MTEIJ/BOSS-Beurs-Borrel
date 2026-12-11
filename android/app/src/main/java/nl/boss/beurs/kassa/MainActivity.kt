@@ -104,12 +104,15 @@ class MainActivity : ComponentActivity() {
             // stay on the laptop's pages; never open other sites inside the till
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val server = prefs.getString("server", null) ?: return true
-                return origin(req.url.toString()) != origin(server)
+                // the Cloudflare Access login page may be shown; the payment bridge stays laptop-only (trusted())
+                val u = req.url
+                if (u.scheme == "https" && (u.host ?: "").endsWith(".cloudflareaccess.com")) return false
+                return origin(u.toString()) != origin(server)
             }
 
             override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
                 if (req.isForMainFrame) showSetup("Could not reach ${prefs.getString("server", "")} (${err.description}). " +
-                        "Is the beurs app running on the laptop, and is this tablet on the same Wi-Fi?")
+                        "Is the beurs app running on the laptop, and does this tablet have internet / the same Wi-Fi?")
             }
         }
         web.addJavascriptInterface(Bridge(), "Kassa")
@@ -152,8 +155,8 @@ class MainActivity : ComponentActivity() {
             .e{color:#ff8a98;margin:12px 0}p{color:#cbb}</style></head><body><div class="b">
             <h1>BOSS Beurs Kassa</h1>
             ${if (error != null) "<div class='e'>${error.replace("<", "&lt;")}</div>" else ""}
-            <p>Address of the beurs laptop (shown in its black start window as "Admin"), for example <b>http://192.168.0.124:8000</b></p>
-            <input id="s" value="${current.replace("\"", "")}" placeholder="http://192.168.0.124:8000" inputmode="url">
+            <p>Address of the beurs laptop (shown in its black start window next to "Till"), for example <b>https://boss-kassa.mteij.nl</b> or <b>http://192.168.0.124:8000</b></p>
+            <input id="s" value="${current.replace("\"", "")}" placeholder="https://boss-kassa.mteij.nl" inputmode="url">
             <button onclick="Kassa.setServer(document.getElementById('s').value)">Connect</button>
             ${if (current.isNotBlank()) "<button onclick=\"Kassa.reload()\">Try again</button>" else ""}
             </div></body></html>""".trimIndent()
