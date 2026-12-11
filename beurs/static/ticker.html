@@ -47,6 +47,8 @@
   .feat .px .big { font-size: 3.6em; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
   .feat .px .big small { font-size: .42em; color: var(--muted); vertical-align: .8em; margin-right: .1em; }
   .feat .px .chg { font-size: 1.25em; font-weight: 800; margin-top: .2em; }
+  .feat .px .nxt { font-size: .95em; color: var(--muted); margin-top: .35em; }
+  .feat .px .nxt b { font-weight: 800; }
   .feat .stats { display: flex; gap: 1.6em; padding: 0 1.2em; color: var(--muted); font-size: .9em; }
   .feat .stats b { color: var(--text); font-weight: 700; margin-left: .35em; }
   .feat canvas { width: 100%; height: 100%; display: block; min-height: 0; }
@@ -159,12 +161,12 @@
         <div>
           <div class="head">
             <div><div class="sym" id="fSym"></div><div class="nm" id="fName"></div></div>
-            <div class="px"><div class="big num"><small>€</small><span id="fPrice"></span></div><div class="chg num" id="fChg"></div></div>
+            <div class="px"><div class="big num"><small>€</small><span id="fPrice"></span></div><div class="chg num" id="fChg"></div><div class="nxt num" id="fNext"></div></div>
           </div>
           <div class="stats num"><span>OPEN<b id="fOpen"></b></span><span>HIGH<b id="fHigh"></b></span><span>LOW<b id="fLow"></b></span><span>VOL<b id="fVol"></b></span><span>RANGE<b id="fRange"></b></span></div>
         </div>
         <canvas id="fChart"></canvas>
-        <div class="foot"><span>Indicative price · last 60 min · white tag = price you pay now</span><div class="dots" id="fDots"></div></div>
+        <div class="foot"><span>Line = indicative price (live) · white tag = price you pay now · it follows the line every price round</span><div class="dots" id="fDots"></div></div>
       </section>
       <div class="movers" id="movers">
         <section class="panel mv"><div class="ptitle"><span>▲ Top gainers</span></div><ul id="mvUp"></ul></section>
@@ -305,6 +307,11 @@ function featured(d) {
   const [lx, ly] = pts[pts.length - 1], ph = (Date.now() % 1600) / 1600;
   x.fillStyle = col + Math.round((1 - ph) * 90).toString(16).padStart(2, "0"); x.beginPath(); x.arc(lx, ly, 4 + ph * 14, 0, 7); x.fill();
   x.fillStyle = col; x.beginPath(); x.arc(lx, ly, 5, 0, 7); x.fill();
+  // live (indicative) tag on the axis, in the line colour
+  const lt = "€" + eur(d.indicative), lw2 = x.measureText(lt).width + 14;
+  let yl = ly; const yp0 = Y(d.price); if (Math.abs(yl - yp0) < 24) yl = yp0 + (yl >= yp0 ? 24 : -24);
+  x.fillStyle = col; roundRect(x, w - padR + 4, yl - 11, lw2, 22, 5); x.fill();
+  x.fillStyle = "#0b0608"; x.fillText(lt, w - padR + 11, yl + 1);
   // price tag on the axis (the price you pay now)
   const yp = Y(d.price);
   x.setLineDash([2, 4]); x.strokeStyle = "rgba(255,255,255,.35)"; x.beginPath(); x.moveTo(padL, yp); x.lineTo(w - padR, yp); x.stroke(); x.setLineDash([]);
@@ -409,6 +416,9 @@ function renderFeatured() {
   $("fSym").textContent = d.symbol; $("fName").textContent = d.name; $("fPrice").textContent = eur(d.price);
   $("fChg").className = "chg num " + cls(ch); $("fChg").textContent = `${arrow(ch)} ${eur(d.price - d.base)} (${pct(ch)})`;
   $("fOpen").textContent = eur(d.base); $("fHigh").textContent = eur(d.high); $("fLow").textContent = eur(d.low);
+  const ind = d.indicative, dir = ind - d.price;
+  $("fNext").innerHTML = S.crash ? "Crash price" : !S.running ? "Market closed" :
+    `Indicative <b class="${cls(dir)}">€${eur(ind)} ${arrow(dir)}</b>` + (S.next_round_in != null ? ` · new price in <b>${fmtTime(S.next_round_in)}</b>` : "");
   $("fVol").textContent = d.sold.toFixed(0); $("fRange").textContent = `${eur(d.floor)}–${eur(d.ceiling)}`;
   const n = Math.min(featOrder.length, 40);
   $("fDots").innerHTML = featOrder.slice(0, n).map((id, i) => `<i class="${i === featIdx ? "on" : ""}"></i>`).join("");
