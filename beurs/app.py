@@ -342,8 +342,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 market.set_fixed(body.drink_id, body.fixed)
             if body.floor is not None or body.ceiling is not None or body.cost is not None:
                 market.set_limits(body.drink_id, body.floor, body.ceiling, body.cost)
-            if body.category is not None:
-                market.set_category(body.drink_id, body.category)
+            if body.category is not None:   # empty = back to the category from Zettle
+                market.set_category(body.drink_id, body.category.strip() or defaults.get(body.drink_id, {}).get("category", ""))
             if any(v is not None for v in (body.floor, body.ceiling, body.cost, body.category)):
                 save_item_setting(market, settings_file, body.drink_id, defaults)
         except ValueError as e:
@@ -449,6 +449,18 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @app.get("/api/pos/recent", dependencies=[Depends(require_pin)])
     def pos_recent():
         return {"payments": pos_log[:15]}
+
+    @app.post("/api/admin/category_bulk", dependencies=[Depends(require_pin)])
+    def category_bulk(body: dict):
+        """Put several items in one category at once (e.g. all items matching a search)."""
+        ids = [i for i in body.get("ids", []) if i in market.drinks]
+        cat = str(body.get("category", "")).strip()
+        if not ids:
+            raise HTTPException(400, "No items selected")
+        for i in ids:      # empty = back to the category from Zettle
+            market.set_category(i, cat or defaults.get(i, {}).get("category", ""))
+            save_item_setting(market, settings_file, i, defaults)
+        return {"ok": True, "items": len(ids)}
 
     @app.post("/api/admin/category_visibility", dependencies=[Depends(require_pin)])
     async def category_visibility(body: dict):

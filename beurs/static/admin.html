@@ -135,6 +135,12 @@
       <div class="row" style="margin-bottom:10px">
         <input id="search" placeholder="Search items…" style="flex:1; min-width:180px">
         <span class="tools"><button class="btn small" onclick="foldAll(true)">Collapse all</button><button class="btn small" onclick="foldAll(false)">Expand all</button></span>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <span class="muted">Move the items shown below to category</span>
+        <input id="bulkCat" list="cats" placeholder="e.g. Speciaalbier" style="width:14em">
+        <button class="btn small" id="bulkBtn">Move</button>
+        <span class="muted" style="font-size:12px">Tip: search first (e.g. "wijn"), then move. Empty = back to the Zettle category.</span>
         <datalist id="cats"></datalist>
         <span class="muted" id="onCount"></span>
         <b class="down" id="visMsg"></b>
@@ -265,6 +271,16 @@ function confirmClose() {
   setTimeout(() => { delete b.dataset.armed; b.textContent = "■ Close beurs"; }, 4000);
   return false;
 }
+$("bulkBtn").onclick = async () => {
+  const cat = $("bulkCat").value.trim();
+  if (!lastShown.length) return;
+  const n = lastShown.length;
+  if ($("bulkBtn").dataset.armed !== "1") { $("bulkBtn").dataset.armed = "1"; $("bulkBtn").textContent = `Move ${n} items?`; setTimeout(() => { $("bulkBtn").dataset.armed = ""; $("bulkBtn").textContent = "Move"; }, 4000); return; }
+  $("bulkBtn").dataset.armed = ""; $("bulkBtn").textContent = "Move";
+  try { await post("/api/admin/category_bulk", { ids: lastShown, category: cat }); $("visMsg").textContent = ""; $("bulkCat").value = ""; flashInput($("bulkCat"), true); }
+  catch (err) { $("visMsg").textContent = "Not saved: " + err.message; }
+  rowsKey = ""; tick();
+};
 $("reloadBtn").onclick = async () => {
   const r = await fetch("/api/admin/reload", { method: "POST", headers: { "X-Admin-Pin": PIN } });
   const j = await r.json().catch(() => ({}));
@@ -278,7 +294,7 @@ let folded = new Set();
 try { folded = new Set(JSON.parse(localStorage.getItem("beursFolded") || "[]")); } catch (e) {}
 function saveFolded() { try { localStorage.setItem("beursFolded", JSON.stringify([...folded])); } catch (e) {} }
 function toggleFold(cat) { folded.has(cat) ? folded.delete(cat) : folded.add(cat); saveFolded(); rowsKey = ""; tick(); }
-let lastCats = [];
+let lastCats = [], lastShown = [];
 function foldAll(on) { folded = on ? new Set(lastCats) : new Set(); saveFolded(); rowsKey = ""; tick(); }
 async function setCategory(cat, visible, ev) {
   ev.stopPropagation();
@@ -290,7 +306,7 @@ function renderItems(s, q) {
   const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol + " " + d.category).toLowerCase().includes(q));
   const groups = [];   // keep the order in which categories first appear (Zettle order)
   list.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
-  lastCats = groups.map(g => g.cat);
+  lastCats = groups.map(g => g.cat); lastShown = list.map(d => d.id);
   $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${c}">`).join("");
   const open = g => q || !folded.has(g.cat);
   const key = groups.map(g => g.cat + (open(g) ? ":" + g.items.map(d => d.id).join() : ":-")).join("|");

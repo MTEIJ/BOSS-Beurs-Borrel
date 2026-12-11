@@ -150,3 +150,17 @@ def test_till_quote_card_cash_and_cancel(tmp_path):
         c.post("/api/admin/visibility", headers=pin, json={"drink_id": fris, "visible": False})
         assert c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": fris, "qty": 1}]}).status_code == 400
         assert c.get("/pos").status_code == 200 and c.get("/bar").status_code == 404
+
+
+def test_move_many_items_to_a_category(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        items = {d["name"]: d["id"] for d in c.get("/api/state").json()["drinks"]}
+        wines = [items["Wijn Rood"], items["Wijn Wit"]]
+        assert c.post("/api/admin/category_bulk", headers=pin, json={"ids": wines, "category": "Wijn"}).json()["items"] == 2
+        cats = {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}
+        assert cats["Wijn Rood"] == cats["Wijn Wit"] == "Wijn" and cats["Fris"] == "Bar"
+        c.post("/api/admin/category_bulk", headers=pin, json={"ids": wines, "category": ""})     # back to Zettle
+        assert {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}["Wijn Rood"] == "Bar"
+        assert not [l for l in (tmp_path / "item_settings.txt").read_text(encoding="utf-8").splitlines() if l.startswith("Wijn")]
