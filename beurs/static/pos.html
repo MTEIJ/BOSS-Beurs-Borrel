@@ -113,7 +113,8 @@
   <button data-a="lock">🔒 Lock (ask PIN again)</button>
 </div>
 
-<div class="ov" id="ov"><div class="box"><div class="em" id="ovEm"></div><h3 id="ovTitle"></h3><div class="amt num" id="ovAmt"></div><p id="ovText"></p><button class="big cash" id="ovBtn" hidden>OK</button></div></div>
+<div class="ov" id="ov"><div class="box"><div class="em" id="ovEm"></div><h3 id="ovTitle"></h3><div class="amt num" id="ovAmt"></div><p id="ovText"></p><button class="big cash" id="ovBtn" hidden>OK</button>
+  <div id="ovAsk" hidden style="display:none;gap:10px;justify-content:center;margin-top:18px"><button class="big card" id="askYes"></button><button class="big cash" id="askNo">Cancel</button></div></div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -194,10 +195,18 @@ $("clear").onclick = () => { if (!busy) { cart.clear(); render(); } };
 
 /* ---------- paying ---------- */
 function overlay(em, title, amt, text, btn) {
+  $("ovAsk").hidden = true;
   $("ov").classList.add("show"); $("ovEm").textContent = em; $("ovTitle").textContent = title; $("ovAmt").textContent = amt || "";
   $("ovText").textContent = text || ""; $("ovBtn").hidden = !btn;
 }
 $("ovBtn").onclick = () => $("ov").classList.remove("show");
+function ask(text, yes) {
+  return new Promise(res => {
+    overlay("🔔", "New prices", "", text); $("ovAsk").hidden = false; $("ovAsk").style.display = "flex"; $("askYes").textContent = yes;
+    $("askYes").onclick = () => { $("ovAsk").hidden = true; $("ovAsk").style.display = "none"; res(true); };
+    $("askNo").onclick = () => { $("ovAsk").hidden = true; $("ovAsk").style.display = "none"; res(false); };
+  });
+}
 function done(q, method) {
   cart.clear(); busy = false; render(); recent();
   overlay("✅", method === "card" ? "Paid by card" : "Cash - booked", cents(q.total), q.lines.map(l => `${l.qty}× ${l.name}`).join(", "));
@@ -215,7 +224,13 @@ $("payCard").onclick = async () => {
   if (!Kassa.isLoggedIn()) { overlay("🔑", "Log in to Zettle first", "", "Use the Zettle button at the top, then try again.", true); return; }
   busy = true; render();
   try {
-    current = await quote();
+    const shown = cartLines().reduce((a, l) => a + Math.round(l.d.price * 100) * l.qty, 0);
+    const q = await quote();
+    if (q.total !== shown && !(await ask(`Prices just changed: ${cents(shown)} → ${cents(q.total)}`, `💳 Charge ${cents(q.total)}`))) {
+      post("/api/pos/cancel", { quote_id: q.id, reason: "price changed, not confirmed" }).catch(() => {});
+      busy = false; render(); $("ov").classList.remove("show"); return;
+    }
+    current = q;
     overlay("💳", "Follow the card reader", cents(current.total), "Prices are locked for this order.");
     Kassa.charge(current.total, current.id);
   } catch (e) { busy = false; current = null; render(); overlay("⚠️", "Could not start the payment", "", e.message, true); }
