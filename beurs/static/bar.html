@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bar prices - BOSS Beurs</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { font-size: clamp(16px, 2.6vw, 34px); }
+  header { display: flex; align-items: center; gap: .6em; padding: .5em .8em; background: var(--boss); }
+  header img { height: 1.9em; border-radius: 3px; }
+  header h1 { margin: 0; font-family: var(--serif); font-size: 1.2em; flex: 1; }
+  .info { padding: .5em .8em; color: var(--muted); font-size: .7em; display: flex; justify-content: space-between; gap: 1em; }
+  .info.crash { background: var(--down); color: #fff; font-weight: 700; font-size: .9em; }
+  ul { list-style: none; margin: 0; padding: 0 .8em; }
+  li { display: flex; justify-content: space-between; align-items: baseline; padding: .45em 0; border-bottom: 1px solid var(--line); }
+  li .n { font-weight: 700; } li .p { font-size: 1.5em; font-weight: 800; }
+  li .t { font-size: .6em; margin-left: .4em; }
+  .warn { margin: .6em .8em; padding: .5em .7em; border-radius: 8px; background: rgba(215,38,61,.25); border: 1px solid var(--down); font-size: .65em; display: none; }
+</style>
+</head>
+<body>
+<header><img src="/static/logo.png" alt=""><h1>Prices now</h1><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+<div class="info" id="info"></div>
+<div class="warn" id="warn">Zettle connection problem - check /admin. Use the prices on this screen.</div>
+<ul id="list"></ul>
+<script>
+const $ = (id) => document.getElementById(id);
+const eur = (x) => "€" + x.toFixed(2).replace(".", ",");
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+async function tick() {
+  let s; try { s = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); } catch (e) { return; }
+  $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
+  $("statusText").textContent = s.crash ? "Crash" : s.running ? "Open" : "Closed";
+  $("info").className = "info" + (s.crash ? " crash" : "");
+  $("info").innerHTML = s.crash ? `CRASH - floor prices for ${fmtTime(s.crash_left)}` :
+    s.next_round_in != null ? `<span>Prices valid for</span><span class="num">${fmtTime(s.next_round_in)}</span>` :
+    s.running ? "<span>Live prices</span>" : "<span>Market closed - normal prices</span>";
+  $("warn").style.display = s.sync && s.sync.ok === false && s.mode !== "demo" ? "block" : "none";
+  $("list").innerHTML = s.drinks.map(d => `<li><span class="n">${d.name}</span><span><span class="p num">${eur(d.price)}</span><span class="t ${d.trend}">${d.trend === "up" ? "▲" : d.trend === "down" ? "▼" : ""}</span></span></li>`).join("");
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

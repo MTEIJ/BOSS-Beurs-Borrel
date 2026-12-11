@@ -1,0 +1,116 @@
+import random
+from pathlib import Path
+
+import pytest
+
+from beurs.config import ConfigError, load_config
+from beurs.market import Market
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+@pytest.fixture
+def cfg():
+    return load_config(ROOT / "config.example.yaml")
+
+
+def make(cfg, **market):
+    for k, v in market.items():
+        setattr(cfg.market, k, v)
+    clock = Clock()
+    m = Market(cfg, clock=clock, rng=random.Random(1))
+    return m, clock
+
+
+def test_example_config_is_valid(cfg):
+    assert cfg.mode == "demo"
+    assert cfg.warnings == []
+
+
+def test_bad_config(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("drinks:\n  - {id: a, name: A, base: 1, floor: 2, ceiling: 3, step: .1}\n")
+    with pytest.raises(ConfigError):
+        load_config(p)
+
+
+def test_demand_raises_price_within_limits(cfg):
+    m, clock = make(cfg, round_seconds=0, noise=0)
+    m.start()
+    for _ in range(100):
+        m.record_sale("bier")
+    bier = m.drinks["bier"]
+    assert bier.shown == bier.cfg.ceiling
+    # other drinks went down, but never below their floor
+    for s in m.drinks.values():
+        assert s.cfg.floor <= s.shown <= s.cfg.ceiling
+    assert m.drinks["wijn"].shown < m.drinks["wijn"].cfg.base
+
+
+def test_decay_back_to_base(cfg):
+    m, clock = make(cfg, round_seconds=0, noise=0)
+    m.start()
+    for _ in range(6):
+        m.record_sale("bier")
+    assert m.drinks["bier"].shown > 1.5
+    for _ in range(60):
+        clock.t += 60
+        m.tick()
+    assert m.drinks["bier"].shown == pytest.approx(1.5)
+
+
+def test_prices_fixed_during_round(cfg):
+    m, clock = make(cfg, round_seconds=120, noise=0)
+    m.start()
+    for _ in range(5):
+        m.record_sale("bier")
+    assert m.drinks["bier"].shown == 1.5          # same round: unchanged
+    clock.t += 60
+    assert m.tick() is False
+    clock.t += 61
+    assert m.tick() is True                       # new round
+    assert m.drinks["bier"].shown > 1.5
+    assert m.drinks["bier"].shown % 0.05 == pytest.approx(0, abs=1e-6) or \
+        round(m.drinks["bier"].shown / 0.05) * 0.05 == pytest.approx(m.drinks["bier"].shown)
+
+
+def test_crash_and_recovery(cfg):
+    m, clock = make(cfg, round_seconds=120, noise=0)
+    m.start()
+    v = m.version
+    m.crash(60)
+    assert m.in_crash and m.version > v
+    assert all(s.shown == s.cfg.floor for s in m.drinks.values())
+    clock.t += 61
+    assert m.tick() is True
+    assert not m.in_crash
+    for s in m.drinks.values():
+        assert s.cfg.floor <= s.shown < s.cfg.base
+
+
+def test_auto_crash_happens(cfg):
+    m, clock = make(cfg, round_seconds=120, noise=0)
+    cfg.market.crash.auto = True
+    m.auto_crash = True
+    m.start()
+    clock.t += cfg.market.crash.max_minutes_between * 60 + 1
+    m.tick()
+    assert m.in_crash
+
+
+def test_stop_resets(cfg):
+    m, clock = make(cfg, round_seconds=0, noise=0)
+    m.start()
+    m.record_sale("bier", 10)
+    m.stop()
+    assert all(s.shown == s.cfg.base for s in m.drinks.values())
+    snap = m.snapshot()
+    assert snap["totals"]["sold"] == 10

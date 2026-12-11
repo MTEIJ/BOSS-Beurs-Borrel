@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beurs admin - BOSS</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { font-size: 15px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 18px; background: var(--boss); position: sticky; top: 0; z-index: 2; }
+  header img { height: 40px; border-radius: 3px; }
+  header h1 { margin: 0; font-family: var(--serif); font-size: 22px; flex: 1; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn { border: 0; border-radius: 10px; padding: 12px 18px; font-weight: 700; color: #fff; background: #3a2329; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.go { background: #1f8f55; } .btn.crash { background: #d7263d; font-size: 18px; padding: 14px 24px; }
+  .btn.stop { background: #5b5b5b; } .btn.small { padding: 6px 12px; font-weight: 600; }
+  select, input { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d0507; color: var(--text); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  td.r, th.r { text-align: right; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+  .kpi b { display: block; font-size: 22px; margin-top: 2px; }
+  .kpi span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .msg { padding: 10px 12px; border-radius: 8px; background: var(--panel-2); }
+  .msg.bad { background: rgba(215,38,61,.2); border: 1px solid rgba(215,38,61,.6); }
+  .msg.warn { background: rgba(243,201,105,.12); border: 1px solid rgba(243,201,105,.5); }
+  .muted { color: var(--muted); }
+  a { color: var(--gold); word-break: break-all; }
+  #login { max-width: 340px; margin: 18vh auto; text-align: center; }
+  #login input { width: 100%; text-align: center; font-size: 22px; letter-spacing: .3em; margin: 12px 0; }
+  .events { max-height: 220px; overflow: auto; font-size: 13px; }
+  .events div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <img src="/static/logo.png" alt="BOSS" style="height:70px">
+  <p>Admin PIN</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+  <button class="btn go" id="loginBtn">Open</button>
+  <p class="muted" id="loginErr"></p>
+</div>
+
+<div id="main" hidden>
+  <header><img src="/static/logo.png" alt=""><h1>Beurs admin</h1><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+  <div class="wrap">
+    <section>
+      <h2>Market</h2>
+      <div class="row">
+        <button class="btn go" id="startBtn">▶ Open market</button>
+        <select id="crashLen">
+          <option value="60">1 min</option><option value="120">2 min</option>
+          <option value="150" selected>2½ min</option><option value="180">3 min</option><option value="300">5 min</option>
+        </select>
+        <button class="btn crash" id="crashBtn">💥 CRASH NOW</button>
+        <label class="row" style="gap:6px"><input type="checkbox" id="autoCrash"> Random crashes</label>
+        <span class="muted" id="nextCrash"></span>
+        <span style="flex:1"></span>
+        <button class="btn stop" id="stopBtn">■ Close beurs</button>
+      </div>
+      <p class="muted" id="roundInfo" style="margin:10px 0 0"></p>
+    </section>
+
+    <section>
+      <h2>Connections</h2>
+      <div class="row" style="gap:16px; align-items:flex-start">
+        <div style="flex:1; min-width:260px">
+          <div class="muted">Sales &amp; prices (<span id="mode"></span>)</div>
+          <div class="msg" id="syncMsg" style="margin-top:6px"></div>
+          <div class="muted" id="syncTimes" style="margin-top:6px; font-size:13px"></div>
+        </div>
+        <div style="flex:1; min-width:260px">
+          <div class="muted">Public screen link</div>
+          <div class="msg" id="pubMsg" style="margin-top:6px"></div>
+        </div>
+      </div>
+      <div id="warnings"></div>
+    </section>
+
+    <section>
+      <h2>Tonight</h2>
+      <div class="kpis">
+        <div class="kpi"><span>Drinks sold</span><b class="num" id="kSold">0</b></div>
+        <div class="kpi"><span>Revenue</span><b class="num" id="kRev">€0,00</b></div>
+        <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
+      </div>
+      <table style="margin-top:12px">
+        <thead><tr><th>Drink</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="muted" style="font-size:13px" id="manualNote"></p>
+    </section>
+
+    <section>
+      <h2>Screens</h2>
+      <div class="row">
+        <a href="/ticker" target="_blank">TV ticker</a> · <a href="/bar" target="_blank">Bar price list</a>
+      </div>
+      <p class="muted" style="font-size:13px">On the TV: open the ticker, press F11 for full screen, click "Enable sound" once for the crash siren.</p>
+    </section>
+
+    <section>
+      <h2>Log</h2>
+      <div class="events" id="events"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const eur = (x) => "€" + (x || 0).toFixed(2).replace(".", ",");
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const ago = (t, now) => t ? `${Math.round(now - t)}s ago` : "never";
+let PIN = "";
+try { PIN = sessionStorage.getItem("beursPin") || ""; } catch (e) {}
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" },
+                                 body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("pin"); }
+  return r.json();
+}
+function showLogin(err) { $("main").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; $("pin").focus(); }
+async function login() {
+  PIN = $("pin").value;
+  try { await api("/api/admin/info"); } catch (e) { return; }
+  try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
+  $("login").hidden = true; $("main").hidden = false; loadInfo(); tick();
+}
+$("loginBtn").onclick = login; $("pin").onkeydown = (e) => e.key === "Enter" && login();
+
+$("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
+$("crashBtn").onclick = () => api("/api/admin/crash", { seconds: +$("crashLen").value }).then(tick);
+$("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
+$("stopBtn").onclick = async () => {
+  if (!confirmClose()) return;
+  $("stopBtn").disabled = true;
+  const r = await api("/api/admin/stop", {}).catch(() => ({}));
+  $("stopBtn").disabled = false;
+  if (r.restored === false) alert("Restoring the Zettle prices FAILED. See the Connections box; try again or restore by hand from the backup.");
+  tick();
+};
+function confirmClose() {
+  // in-page confirm (no browser dialogs): second click within 4 s confirms
+  const b = $("stopBtn");
+  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "■ Close beurs"; return true; }
+  b.dataset.armed = "1"; b.textContent = "Click again to close & restore prices";
+  setTimeout(() => { delete b.dataset.armed; b.textContent = "■ Close beurs"; }, 4000);
+  return false;
+}
+async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
+
+async function loadInfo() {
+  const info = await api("/api/admin/info");
+  $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${w}</div>`).join("");
+}
+
+async function tick() {
+  let s; try { s = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); } catch (e) { return; }
+  $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
+  $("statusText").textContent = s.crash ? "Crash" : s.running ? "Market open" : "Closed";
+  $("startBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
+  $("autoCrash").checked = s.auto_crash;
+  $("nextCrash").textContent = s.next_auto_crash_in != null ? `next random crash in ~${fmtTime(s.next_auto_crash_in)}` : "";
+  $("roundInfo").textContent = s.crash ? `Crash: ${fmtTime(s.crash_left)} left` :
+    s.next_round_in != null ? `New prices in ${fmtTime(s.next_round_in)} (round = ${s.round_seconds}s)` : s.running ? "Live prices" : "Market closed: normal prices";
+
+  $("mode").textContent = s.mode;
+  const sy = s.sync || {};
+  $("syncMsg").className = "msg" + (sy.ok ? "" : " bad");
+  $("syncMsg").textContent = sy.message || "";
+  $("syncTimes").innerHTML = s.mode === "demo" ? "Simulated customers are buying drinks." :
+    `Last sales check: ${ago(sy.last_poll, s.now)}` + (s.mode === "zettle-write" ? ` · Last price push: ${ago(sy.last_push, s.now)}` +
+    (sy.backup_file ? `<br>Backup: ${sy.backup_file}` : "") + (sy.restored === true ? "<br>✅ Original prices restored" : "") : "") +
+    (sy.errors && sy.errors.length ? `<br>Recent problems:<br>` + sy.errors.map(e => "· " + e.text).join("<br>") : "");
+
+  const pub = s.public;
+  $("pubMsg").className = "msg" + (pub && pub.url ? "" : pub ? " warn" : "");
+  $("pubMsg").innerHTML = !pub ? "Off - screens only on the local network" :
+    pub.url ? `<a href="${pub.url}/ticker" target="_blank">${pub.url}/ticker</a>` +
+      (pub.expires_in != null ? `<br><span class="muted">Free Pinggy: this link changes in ~${fmtTime(pub.expires_in)}. Add a Pro token for a fixed link.</span>` : "")
+    : `${pub.status}…`;
+
+  $("kSold").textContent = s.totals.sold.toFixed(0);
+  $("kRev").textContent = eur(s.totals.revenue); $("kMargin").textContent = eur(s.totals.margin);
+  const manual = true;
+  $("manualNote").textContent = s.mode === "demo" ? "Manual buttons simulate a sale." :
+    "Sales come in from Zettle automatically. Use −1 / +1 only to correct the count.";
+  $("rows").innerHTML = s.drinks.map(d => `<tr>
+    <td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
+    <td class="r num muted">${eur(d.floor)}–${eur(d.ceiling)}</td><td class="r num">${d.sold.toFixed(0)}</td>
+    <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>
+    <td class="r"><button class="btn small" onclick="sale('${d.id}',-1)">−1</button> <button class="btn small" onclick="sale('${d.id}',1)">+1</button></td></tr>`).join("");
+  $("events").innerHTML = (s.events || []).map(e => `<div><span class="muted num">${new Date(e.t * 1000).toLocaleTimeString("nl-NL")}</span> ${e.text}</div>`).join("");
+}
+
+if (PIN) api("/api/admin/info").then(() => { $("main").hidden = false; loadInfo(); tick(); }).catch(() => {});
+else showLogin();
+setInterval(() => { if (!$("main").hidden) tick(); }, 1000);
+</script>
+</body>
+</html>

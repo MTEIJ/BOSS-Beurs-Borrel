@@ -1,0 +1,106 @@
+# BOSS Beurs Borrel - configuration
+# Copy this file to config.yaml and edit it. config.yaml is ignored by git.
+
+# demo         : simulated sales, no Zettle at all (for testing / showing off)
+# zettle-read  : read sales from Zettle, never change anything in Zettle
+#                (bartenders type the price from the screen)
+# zettle-write : read sales AND push prices to the allow-listed Zettle products,
+#                with a full backup first and restore when the beurs closes
+mode: demo
+
+server:
+  host: 0.0.0.0        # 0.0.0.0 = reachable from other devices on the Wi-Fi
+  port: 8000           # everything incl. /admin - local network only
+  public_port: 8001    # read-only screens (/ticker, /bar) - this one goes through Pinggy
+  admin_pin: "1234"    # CHANGE THIS - needed for the /admin page
+
+# Public link for the screens (TV, phones, anyone).
+# Only the read-only public_port is shared; /admin is never reachable from outside.
+#   none      : local network only
+#   wormhole  : free, fixed link https://<wormhole_subdomain>.wormhole.bar (https://wormhole.bar)
+#               Install the wormhole CLI and run `wormhole login` once (GitHub) to claim the subdomain.
+#   pinggy    : needs a Pinggy Pro token for a fixed link without the 60-minute limit
+#               (put it here or in the PINGGY_TOKEN environment variable).
+#               Without a token it still works, but the link changes every hour.
+#   tailscale : free fixed link https://<laptop>.<tailnet>.ts.net via Tailscale Funnel
+#               (install Tailscale on the laptop, log in, enable Funnel once - see README)
+tunnel:
+  provider: none
+  wormhole_subdomain: boss-beurs
+  pinggy_token: ""
+  pinggy_host: a.pinggy.io
+
+zettle:
+  # Put the API key in a file next to this config (default: zettle_api_key.txt),
+  # or in the environment variable ZETTLE_API_KEY. Never commit it.
+  api_key_file: zettle_api_key.txt
+  # Client ID is shown when you create the API key on my.zettle.com.
+  # Leave empty to try to read it from the key itself.
+  client_id: ""
+  poll_seconds: 5          # how often to check Zettle for new sales
+  currency: EUR
+
+market:
+  # Prices are fixed for a "round" so the screen and the till always agree.
+  # In zettle-write mode a new round = new prices pushed to Zettle.
+  # Set to 0 for live prices (fine in demo / zettle-read mode).
+  round_seconds: 120
+  price_step: 0.05          # prices are rounded to this (EUR)
+  decay_minutes: 8          # unsold drinks drift back to base price (time constant)
+  noise: 0.01               # small random wiggle per round (fraction of base)
+  cross_effect: 0.35        # when one drink is bought, others drop by this share of its rise
+
+  crash:
+    duration_seconds: 150
+    auto: true              # random crashes on their own
+    min_minutes_between: 25
+    max_minutes_between: 50
+    after_crash: 0.5        # after the crash prices restart halfway between floor and base
+
+# One entry per drink on the beurs.
+#  zettle_name : exact product name in Zettle (only these products are ever touched)
+#  base        : normal price
+#  floor/ceiling: limits. Keep floor >= 75% of base (see README, Alcoholwet).
+#  step        : price rise per unit sold
+#  cost        : your purchase cost per unit, used for the margin warning in /admin
+drinks:
+  - id: bier
+    name: Bier
+    zettle_name: "Beurs - Bier"
+    base: 1.50
+    floor: 1.15
+    ceiling: 2.00
+    step: 0.05
+    cost: 0.55
+  - id: speciaal
+    name: Speciaalbier
+    zettle_name: "Beurs - Speciaalbier"
+    base: 2.50
+    floor: 1.90
+    ceiling: 3.25
+    step: 0.10
+    cost: 1.20
+  - id: wijn
+    name: Wijn
+    zettle_name: "Beurs - Wijn"
+    base: 2.00
+    floor: 1.50
+    ceiling: 2.60
+    step: 0.05
+    cost: 0.80
+  - id: fris
+    name: Fris
+    zettle_name: "Beurs - Fris"
+    base: 1.00
+    floor: 0.75
+    ceiling: 1.30
+    step: 0.05
+    cost: 0.35
+  - id: radler
+    name: Radler 0.0
+    zettle_name: "Beurs - Radler"
+    base: 1.50
+    floor: 1.15
+    ceiling: 2.00
+    step: 0.05
+    cost: 0.60
