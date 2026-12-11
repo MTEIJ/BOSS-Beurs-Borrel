@@ -240,6 +240,35 @@ class CloudflareTunnel(PinggyTunnel):
             return None
         return {**os.environ, "TUNNEL_TOKEN": self.token}
 
+    def start(self):
+        super().start()
+        if self.token and self.hostname:
+            self._health = asyncio.create_task(self._check())
+
+    async def _check(self):
+        """Don't rely on log wording alone: ask the public URL itself every 20 s."""
+        import httpx
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as http:
+            while True:
+                try:
+                    r = await http.get(f"https://{self.hostname}/api/state?history=false")
+                    ok = r.status_code == 200 and "drinks" in r.text
+                except Exception:
+                    ok = False
+                if ok:
+                    self.url = f"https://{self.hostname}"
+                    if self.status != "online":
+                        self.connected_at = time.time()
+                    self.status = "online"
+                elif self.status == "online":
+                    self.status = "unreachable - check the route in Cloudflare (must point to localhost:%d)" % self.local_port
+                await asyncio.sleep(20)
+
+    async def stop(self):
+        if getattr(self, "_health", None):
+            self._health.cancel()
+        await super().stop()
+
     def info(self) -> dict:
         d = super().info()
         d["persistent"] = bool(self.token)
