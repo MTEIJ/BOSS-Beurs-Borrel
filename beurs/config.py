@@ -37,6 +37,12 @@ class CrashConfig:
 
 
 @dataclass
+class GuardConfig:
+    """Profit/loss guard: compares takings with the same drinks at the original prices."""
+    stop_crashes_below_pct: float | None = -5.0   # switch random crashes off below this (None = never)
+
+
+@dataclass
 class LimitDefaults:
     """Used for items loaded from Zettle (no per-item settings needed)."""
     max_down: float = 0.25   # floor   = price * (1 - max_down)
@@ -68,6 +74,7 @@ class MarketConfig:
     cross_effect: float = 1.0
     crash: CrashConfig = field(default_factory=CrashConfig)
     defaults: LimitDefaults = field(default_factory=LimitDefaults)
+    guard: GuardConfig = field(default_factory=GuardConfig)
 
 
 @dataclass
@@ -145,9 +152,11 @@ def load_config(path: str | Path) -> Config:
     market_raw = dict(raw.get("market") or {})
     crash = _build(CrashConfig, market_raw.pop("crash", None))
     defaults = _build(LimitDefaults, market_raw.pop("defaults", None))
+    guard = _build(GuardConfig, market_raw.pop("guard", None))
     market = _build(MarketConfig, market_raw)
     market.crash = crash
     market.defaults = defaults
+    market.guard = guard
 
     cfg = Config(
         mode=raw.get("mode", "demo"),

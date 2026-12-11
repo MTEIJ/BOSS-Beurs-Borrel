@@ -37,6 +37,11 @@
   #login input { width: 100%; text-align: center; font-size: 22px; letter-spacing: .3em; margin: 12px 0; }
   .events { max-height: 220px; overflow: auto; font-size: 13px; }
   .events div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .pnl-big { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pnl-big b { font-size: 34px; }
+  .pnl-big .lbl { color: var(--muted); }
+  #pnlChart { width: 100%; height: 150px; display: block; margin-top: 10px; background: var(--panel-2); border-radius: 10px; }
+  .kpi small { color: var(--muted); display: block; font-size: 12px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -87,6 +92,20 @@
     </section>
 
     <section>
+      <h2>Profit / loss vs original prices</h2>
+      <div class="pnl-big"><b class="num" id="pEffect">€0,00</b><span class="num" id="pEffectPct"></span>
+        <span class="lbl">compared with selling exactly the same drinks at their original prices</span></div>
+      <div class="kpis">
+        <div class="kpi"><span>Takings (beurs)</span><b class="num" id="pRev">€0,00</b><small id="pAvg"></small></div>
+        <div class="kpi"><span>Same drinks at original prices</span><b class="num" id="pNormal">€0,00</b><small id="pAvgN"></small></div>
+        <div class="kpi"><span>Profit (takings - cost)</span><b class="num" id="pProfit">€0,00</b><small id="pProfitN"></small></div>
+        <div class="kpi"><span>Given away in crashes</span><b class="num" id="pCrash">€0,00</b><small>discount vs original prices</small></div>
+      </div>
+      <canvas id="pnlChart"></canvas>
+      <p class="muted" style="font-size:13px; margin:8px 0 0" id="pnlNote"></p>
+    </section>
+
+    <section>
       <h2>Tonight</h2>
       <div class="kpis">
         <div class="kpi"><span>Drinks sold</span><b class="num" id="kSold">0</b></div>
@@ -94,7 +113,7 @@
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
       <table style="margin-top:12px">
-        <thead><tr><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
+        <thead><tr><th>Sym</th><th>Item</th><th class="r">Now</th><th class="r">Base</th><th class="r">Range</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">vs original</th><th class="r">Margin</th><th class="r" id="manualHead">Manual</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <p class="muted" style="font-size:13px" id="manualNote"></p>
@@ -170,6 +189,45 @@ $("reloadBtn").onclick = async () => {
 };
 async function sale(id, qty) { await api("/api/admin/sale", { drink_id: id, qty }); tick(); }
 
+let pnlHist = [], pnlFull = 0;
+function signed(x) { return (x > 0 ? "+" : x < 0 ? "−" : "") + eur(Math.abs(x)); }
+function renderPnl(s) {
+  const p = s.pnl; if (!p) return;
+  const c = p.effect > 0.004 ? "up" : p.effect < -0.004 ? "down" : "";
+  $("pEffect").className = "num " + c; $("pEffect").textContent = signed(p.effect);
+  $("pEffectPct").className = "num " + c; $("pEffectPct").textContent = `(${p.effect_pct > 0 ? "+" : ""}${p.effect_pct.toFixed(1)}%)`;
+  $("pRev").textContent = eur(p.revenue); $("pNormal").textContent = eur(p.normal_revenue);
+  $("pAvg").textContent = `avg ${eur(p.avg_paid)} per drink`; $("pAvgN").textContent = `avg ${eur(p.avg_normal)} per drink`;
+  $("pProfit").textContent = eur(p.profit); $("pProfitN").textContent = `at original prices: ${eur(p.normal_profit)}`;
+  $("pCrash").textContent = eur(p.crash_discount);
+  const notes = [];
+  if (p.cost_coverage_pct < 100) notes.push(`Cost price known for ${p.cost_coverage_pct}% of drinks sold - profit is overstated for the rest (add cost prices in Zettle).`);
+  if (p.guard_pct != null) notes.push(p.guard_tripped ? `⚠ Profit guard: below ${p.guard_pct}% - random crashes were switched off. Tick "Random crashes" to switch them on again.`
+                                                       : `Profit guard: random crashes switch off below ${p.guard_pct}% vs original prices.`);
+  $("pnlNote").textContent = notes.join(" ");
+  if (p.history) pnlHist = p.history;
+  const now = s.now; if (!pnlHist.length || now - pnlHist[pnlHist.length - 1][0] >= 30) pnlHist.push([now, p.effect]);
+  drawPnl(now, p.effect);
+}
+function drawPnl(now, cur) {
+  const c = $("pnlChart"), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w) return; c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext("2d"); x.scale(dpr, dpr);
+  const pts = pnlHist.concat([[now, cur]]); if (pts.length < 2) pts.unshift([now - 60, 0]);
+  const t0 = pts[0][0], t1 = now; let lo = Math.min(0, ...pts.map(p => p[1])), hi = Math.max(0, ...pts.map(p => p[1]));
+  const pad = Math.max(1, (hi - lo) * .15); lo -= pad; hi += pad;
+  const X = t => 8 + (t - t0) / Math.max(1, t1 - t0) * (w - 70), Y = v => 8 + (1 - (v - lo) / (hi - lo)) * (h - 16);
+  x.strokeStyle = "rgba(255,255,255,.25)"; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(8, Y(0)); x.lineTo(w - 62, Y(0)); x.stroke(); x.setLineDash([]);
+  x.fillStyle = "rgba(230,200,208,.6)"; x.font = "12px ui-monospace, Consolas, monospace"; x.textBaseline = "middle";
+  x.fillText("€0", w - 56, Y(0)); x.fillText(signed(hi - pad), w - 56, Y(hi - pad) + 6); if (lo + pad < 0) x.fillText(signed(lo + pad), w - 56, Y(lo + pad) - 6);
+  // green above zero, red below
+  for (const [col, clipTop] of [["#45d483", true], ["#ff5468", false]]) {
+    x.save(); x.beginPath(); clipTop ? x.rect(0, 0, w, Y(0)) : x.rect(0, Y(0), w, h); x.clip();
+    x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1])));
+    x.strokeStyle = col; x.lineWidth = 2.5; x.stroke();
+    x.lineTo(X(t1), Y(0)); x.lineTo(X(t0), Y(0)); x.closePath(); x.fillStyle = col + "33"; x.fill(); x.restore();
+  }
+}
 async function loadInfo() {
   const info = await api("/api/admin/info");
   $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${w}</div>`).join("") +
@@ -178,7 +236,8 @@ async function loadInfo() {
 }
 
 async function tick() {
-  let s; try { s = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); } catch (e) { return; }
+  const full = Date.now() - pnlFull > 60000; if (full) pnlFull = Date.now();
+  let s; try { s = await (await fetch(`/api/state?history=${full}`, { cache: "no-store" })).json(); } catch (e) { return; }
   $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
   $("statusText").textContent = s.crash ? "Crash" : s.running ? "Market open" : "Closed";
   $("startBtn").disabled = s.running; $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
@@ -203,6 +262,7 @@ async function tick() {
       (pub.expires_in != null ? `<br><span class="muted">Free Pinggy: this link changes in ~${fmtTime(pub.expires_in)}. Add a Pro token for a fixed link.</span>` : "")
     : `${pub.status}…`;
 
+  renderPnl(s);
   $("kSold").textContent = s.totals.sold.toFixed(0);
   $("kRev").textContent = eur(s.totals.revenue); $("kMargin").textContent = eur(s.totals.margin);
   const manual = true;
@@ -211,7 +271,7 @@ async function tick() {
   $("rows").innerHTML = s.drinks.map(d => `<tr>
     <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${d.name}</b></td><td class="r num ${d.trend}">${eur(d.price)}</td><td class="r num">${eur(d.base)}</td>
     <td class="r num muted">${eur(d.floor)}–${eur(d.ceiling)}</td><td class="r num">${d.sold.toFixed(0)}</td>
-    <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>
+    <td class="r num">${eur(d.revenue)}</td><td class="r num ${d.effect > 0.004 ? "up" : d.effect < -0.004 ? "down" : ""}">${d.effect > 0 ? "+" : ""}${eur(d.effect)}</td><td class="r num ${d.margin < 0 ? "down" : ""}">${eur(d.margin)}</td>
     <td class="r"><button class="btn small" onclick="sale('${d.id}',-1)">−1</button> <button class="btn small" onclick="sale('${d.id}',1)">+1</button></td></tr>`).join("");
   $("events").innerHTML = (s.events || []).map(e => `<div><span class="muted num">${new Date(e.t * 1000).toLocaleTimeString("nl-NL")}</span> ${e.text}</div>`).join("");
 }

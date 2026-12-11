@@ -118,3 +118,32 @@ def test_stop_resets(cfg):
     assert all(s.shown == s.cfg.base for s in m.drinks.values())
     snap = m.snapshot()
     assert snap["totals"]["sold"] == 10
+
+
+def test_pnl_vs_original_prices(cfg):
+    m, clock = make(cfg, round_seconds=120, noise=0)
+    m.start()
+    m.record_sale("bier", 2, unit_price=1.80)   # 2 x 1.80 vs normal 1.50
+    m.crash(60)
+    m.record_sale("fris", 4)                    # crash: 4 x 0.75 vs normal 1.00
+    p = m.pnl()
+    assert p["revenue"] == pytest.approx(3.60 + 3.00)
+    assert p["normal_revenue"] == pytest.approx(3.00 + 4.00)
+    assert p["effect"] == pytest.approx(-0.40)
+    assert p["crash_discount"] == pytest.approx(1.00)
+    assert p["cost"] == pytest.approx(2 * 0.55 + 4 * 0.35)
+    assert m.snapshot()["pnl"]["effect_pct"] == pytest.approx(-0.40 / 7 * 100, abs=0.01)
+
+
+def test_guard_switches_off_random_crashes(cfg):
+    m, clock = make(cfg, round_seconds=120, noise=0)
+    cfg.market.guard.stop_crashes_below_pct = -5
+    m.auto_crash = True
+    m.start()
+    m.crash(300)
+    for _ in range(80):
+        m.record_sale("bier")                   # 80 x 1.15 vs 1.50 = -23%
+    assert m.guard_tripped and not m.auto_crash
+    m.set_auto_crash(True, manual=True)         # admin overrides
+    m.record_sale("bier")
+    assert m.auto_crash and not m.guard_tripped

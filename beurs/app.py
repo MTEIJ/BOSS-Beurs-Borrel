@@ -39,7 +39,7 @@ class ToggleIn(BaseModel):
     on: bool
 
 
-PRIVATE_FIELDS = ("revenue", "margin", "cost")
+PRIVATE_FIELDS = ("revenue", "margin", "cost", "normal_revenue", "effect")
 
 
 def public_snapshot(snap: dict) -> dict:
@@ -47,6 +47,7 @@ def public_snapshot(snap: dict) -> dict:
     snap = dict(snap)
     snap["drinks"] = [{k: v for k, v in d.items() if k not in PRIVATE_FIELDS} for d in snap["drinks"]]
     snap.pop("totals", None)
+    snap.pop("pnl", None)
     snap["events"] = [e for e in snap.get("events", []) if e["kind"] != "sale"]
     sync = snap.get("sync") or {}
     snap["sync"] = {"ok": sync.get("ok")}
@@ -210,7 +211,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @app.post("/api/admin/auto_crash", dependencies=[Depends(require_pin)])
     def auto_crash(body: ToggleIn):
-        market.set_auto_crash(body.on)
+        market.set_auto_crash(body.on, manual=True)
         return {"ok": True}
 
     @app.post("/api/admin/sale", dependencies=[Depends(require_pin)])

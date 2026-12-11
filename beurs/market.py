@@ -54,6 +54,9 @@ class DrinkState:
     previous: float
     sold: float = 0.0
     revenue: float = 0.0
+    normal_revenue: float = 0.0     # same units at the original price
+    cost_total: float = 0.0
+    crash_discount: float = 0.0     # given away during crashes vs original price
     symbol: str = ""
     high: float = 0.0
     low: float = 0.0
@@ -81,6 +84,10 @@ class Market:
         self.auto_crash = self.m.crash.auto
         self.version = 0  # bumps whenever the shown prices change
         self.events: deque = deque(maxlen=50)
+        self.pnl_ticks: deque = deque(maxlen=HISTORY_SECONDS // 30)   # (t, revenue - normal revenue)
+        self.last_pnl_sample = 0.0
+        self.guard_tripped = False
+        self.guard_override = False
 
     def set_drinks(self, drinks: list[DrinkConfig]) -> None:
         """(Re)load the items, e.g. from the Zettle product library. Only while closed."""
@@ -172,8 +179,11 @@ class Market:
         self.version += 1
         self._log("info", "Market closed - prices back to normal", now)
 
-    def set_auto_crash(self, on: bool) -> None:
+    def set_auto_crash(self, on: bool, manual: bool = False) -> None:
         self.auto_crash = on
+        if on and manual and self.guard_tripped:
+            self.guard_override = True   # admin switched crashes back on: respect that
+            self.guard_tripped = False
         if on and self.running and not self.in_crash:
             self._schedule_auto_crash(self.clock())
         if not on:
@@ -207,9 +217,14 @@ class Market:
         price = s.shown if unit_price is None else unit_price
         s.sold += qty
         s.revenue += qty * price
+        s.normal_revenue += qty * s.cfg.base
+        s.cost_total += qty * s.cfg.cost
+        if self.in_crash:
+            s.crash_discount += qty * (s.cfg.base - price)
         if not self.running:
             return
         now = self.clock()
+        self._check_guard(now)
         if not self.in_crash:
             s.live = self._clamp(s.cfg, s.live + s.cfg.step * qty)
             others = [o for o in self.drinks.values() if o is not s]
@@ -223,6 +238,46 @@ class Market:
         if self.m.round_seconds <= 0 and not self.in_crash:
             self._set_shown(now, {k: self._round(o.cfg, o.live) for k, o in self.drinks.items()})
 
+    # ------------------------------------------------------------------ profit / loss
+    def pnl(self) -> dict:
+        """Takings compared with selling exactly the same drinks at their original prices."""
+        rev = sum(s.revenue for s in self.drinks.values())
+        normal = sum(s.normal_revenue for s in self.drinks.values())
+        cost = sum(s.cost_total for s in self.drinks.values())
+        sold = sum(s.sold for s in self.drinks.values())
+        with_cost = sum(s.sold for s in self.drinks.values() if s.cfg.cost > 0)
+        effect = rev - normal
+        return {
+            "revenue": round(rev, 2),
+            "normal_revenue": round(normal, 2),
+            "effect": round(effect, 2),                       # + = beurs earned more than normal prices
+            "effect_pct": round(effect / normal * 100, 2) if normal else 0.0,
+            "cost": round(cost, 2),
+            "profit": round(rev - cost, 2),
+            "normal_profit": round(normal - cost, 2),
+            "crash_discount": round(sum(s.crash_discount for s in self.drinks.values()), 2),
+            "avg_paid": round(rev / sold, 2) if sold else 0.0,
+            "avg_normal": round(normal / sold, 2) if sold else 0.0,
+            "cost_coverage_pct": round(with_cost / sold * 100) if sold else 100,
+            "guard_pct": self.m.guard.stop_crashes_below_pct,
+            "guard_tripped": self.guard_tripped,
+        }
+
+    def _check_guard(self, now: float) -> None:
+        g = self.m.guard.stop_crashes_below_pct
+        if g is None or not self.auto_crash or self.guard_override:
+            return
+        p = self.pnl()
+        if p["normal_revenue"] >= 50 and p["effect_pct"] < g:   # wait for a meaningful amount of sales
+            self.set_auto_crash(False)
+            self.guard_tripped = True
+            self._log("info", f"Profit guard: {p['effect_pct']:.1f}% vs original prices - random crashes switched off", now)
+
+    def _sample_pnl(self, now: float) -> None:
+        if now - self.last_pnl_sample >= 30:
+            self.last_pnl_sample = now
+            self.pnl_ticks.append((now, round(sum(s.revenue - s.normal_revenue for s in self.drinks.values()), 2)))
+
     # ------------------------------------------------------------------ time
     def tick(self) -> bool:
         """Advance the market. Returns True if the shown prices changed."""
@@ -231,6 +286,7 @@ class Market:
         now = self.clock()
         dt = max(0.0, now - (self.last_tick or now))
         self.last_tick = now
+        self._sample_pnl(now)
 
         if self.in_crash:
             if now >= self.crash_until:
@@ -296,7 +352,9 @@ class Market:
                 "sold": s.sold,
                 "revenue": round(s.revenue, 2),
                 "cost": d.cost,
-                "margin": round(s.revenue - s.sold * d.cost, 2),
+                "margin": round(s.revenue - s.cost_total, 2),
+                "normal_revenue": round(s.normal_revenue, 2),
+                "effect": round(s.revenue - s.normal_revenue, 2),
             }
             if include_history:
                 item["history"] = self._chart(s.ticks, now)
@@ -321,6 +379,7 @@ class Market:
             "next_auto_crash_in": (self.next_auto_crash - now) if self.next_auto_crash else None,
             "drinks": drinks,
             "events": list(self.events)[:20],
+            "pnl": {**self.pnl(), **({"history": [[round(t), v] for t, v in self.pnl_ticks]} if include_history else {})},
             "totals": {
                 "sold": sum(s.sold for s in self.drinks.values()),
                 "revenue": round(sum(s.revenue for s in self.drinks.values()), 2),

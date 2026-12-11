@@ -73,6 +73,11 @@ market:
     max_minutes_between: 50
     after_crash: 0.5        # after the crash prices restart halfway between floor and base
 
+  # Profit/loss guard: the admin page compares tonight's takings with the same drinks
+  # at their original prices. Below this percentage, random crashes switch off.
+  guard:
+    stop_crashes_below_pct: -5      # e.g. -5 = 5% below original prices; null = never
+
   # Limits for items loaded from Zettle (the Zettle price is the base price)
   defaults:
     max_down: 0.25          # floor   = price - 25%  (keep <= 25%, see README: Alcoholwet)
