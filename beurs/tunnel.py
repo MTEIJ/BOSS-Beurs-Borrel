@@ -39,6 +39,12 @@ class PinggyTunnel:
 
     url_re = URL_RE
 
+    def on_line(self, line: str) -> None:
+        pass
+
+    def env(self) -> dict | None:
+        return None
+
     def command(self) -> list[str]:
         user = f"{self.token}@" if self.token else ""
         return [
@@ -81,6 +87,7 @@ class PinggyTunnel:
             try:
                 self._proc = await asyncio.create_subprocess_exec(
                     *self.command(),
+                    env=self.env(),
                     stdin=asyncio.subprocess.PIPE,  # keeps the session open; empty password if asked
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
@@ -90,6 +97,7 @@ class PinggyTunnel:
                     if not line:
                         continue
                     log.debug("tunnel: %s", line)
+                    self.on_line(line)
                     m = self.url_re.search(line)
                     if m and (self.url is None or self.status != "online"):
                         self.url = m.group(0).rstrip(".,")
@@ -191,10 +199,60 @@ class WormholeTunnel(PinggyTunnel):
         return d
 
 
+class CloudflareTunnel(PinggyTunnel):
+    """Cloudflare Tunnel via `cloudflared`.
+
+    * token + hostname (named tunnel, set up once in the Cloudflare dashboard):
+        TUNNEL_TOKEN=<TOKEN> cloudflared tunnel --no-autoupdate run
+      -> fixed https://<hostname>; the public hostname in the dashboard must point
+         to http://localhost:<public_port>.
+    * no token (quick tunnel):
+        cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<public_port>
+      -> https://<random>.trycloudflare.com, new link on every start.
+    """
+
+    quick_re = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+    def __init__(self, local_port: int, token: str = "", hostname: str = ""):
+        super().__init__(local_port)
+        self.token = (token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN", "")).strip()
+        self.hostname = hostname.strip().removeprefix("https://").rstrip("/")
+        self.exe_name = "cloudflared"
+        self.url_re = self.quick_re
+
+    def command(self) -> list[str]:
+        exe = shutil.which("cloudflared") or "cloudflared"
+        if self.token:
+            return [exe, "tunnel", "--no-autoupdate", "run"]  # token goes via TUNNEL_TOKEN env
+        return [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.local_port}"]
+
+    def on_line(self, line: str) -> None:
+        # named tunnels print no URL; they are online once a connection registers
+        if self.token and "Registered tunnel connection" in line:
+            self.url = f"https://{self.hostname}"
+            if self.status != "online":
+                self.status = "online"
+                self.connected_at = time.time()
+                log.warning("Public screen URL: %s/ticker", self.url)
+
+    def env(self) -> dict | None:
+        if not self.token:
+            return None
+        return {**os.environ, "TUNNEL_TOKEN": self.token}
+
+    def info(self) -> dict:
+        d = super().info()
+        d["persistent"] = bool(self.token)
+        d["expires_in"] = None
+        return d
+
+
 def make_tunnel(cfg):
     port = cfg.server.public_port
     if cfg.tunnel.provider == "pinggy":
         return PinggyTunnel(port, cfg.tunnel.pinggy_token, cfg.tunnel.pinggy_host)
+    if cfg.tunnel.provider == "cloudflare":
+        return CloudflareTunnel(port, cfg.tunnel.cloudflare_token, cfg.tunnel.cloudflare_hostname)
     if cfg.tunnel.provider == "wormhole":
         return WormholeTunnel(port, cfg.tunnel.wormhole_subdomain)
     if cfg.tunnel.provider == "tailscale":

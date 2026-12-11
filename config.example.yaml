@@ -17,6 +17,11 @@ server:
 # Public link for the screens (TV, phones, anyone).
 # Only the read-only public_port is shared; /admin is never reachable from outside.
 #   none      : local network only
+#   cloudflare: Cloudflare Tunnel via `cloudflared` (Windows/macOS/Linux, free)
+#               - with cloudflare_token + cloudflare_hostname: fixed link on your own
+#                 domain, e.g. https://beurs.yourdomain.nl (see README for the one-time setup)
+#               - without a token: free "quick tunnel" https://<random>.trycloudflare.com,
+#                 no time limit, but a new link every time you start the app
 #   wormhole  : free, fixed link https://<wormhole_subdomain>.wormhole.bar (https://wormhole.bar)
 #               Install the wormhole CLI and run `wormhole login` once (GitHub) to claim the subdomain.
 #   pinggy    : needs a Pinggy Pro token for a fixed link without the 60-minute limit
@@ -25,7 +30,9 @@ server:
 #   tailscale : free fixed link https://<laptop>.<tailnet>.ts.net via Tailscale Funnel
 #               (install Tailscale on the laptop, log in, enable Funnel once - see README)
 tunnel:
-  provider: none
+  provider: cloudflare
+  cloudflare_token: ""      # or set CLOUDFLARE_TUNNEL_TOKEN - keep it out of git
+  cloudflare_hostname: ""   # e.g. beurs.yourdomain.nl
   wormhole_subdomain: boss-beurs
   pinggy_token: ""
   pinggy_host: a.pinggy.io

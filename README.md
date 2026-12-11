@@ -6,7 +6,7 @@ A stock-exchange borrel for **BOSS – Borrelcommissie S.A. Astatine**. Drink pr
 - **Admin panel** – open/close the market, crash button, random crashes, sales and margin per drink
 - **Bar price list** – a simple phone or tablet view for the bartenders
 - **Zettle** – reads sales automatically and can push the prices into your Zettle till, with a backup and automatic restore
-- **Public link** – the screens (and only the screens) can be shared through wormhole.bar, Pinggy or Tailscale
+- **Public link** – the screens (and only the screens) can be shared through Cloudflare Tunnel (or wormhole.bar, Pinggy, Tailscale)
 
 ```
  Zettle  ──sales──▶  laptop at the bar (python run.py)  ──▶  TV  /ticker
@@ -73,12 +73,23 @@ Only the read-only screen server (`public_port`, default 8001) is shared. It ser
 
 | Provider | Link | Notes |
 |---|---|---|
+| `cloudflare` + token | `https://beurs.yourdomain.nl` (fixed) | **Recommended.** Free, no time limit, works on Windows. Needs a domain on Cloudflare - setup below. |
+| `cloudflare`, no token | `https://<random>.trycloudflare.com` | Free quick tunnel, no time limit, but a new link every time the app starts. Good for testing. |
 | `wormhole` | `https://boss-beurs.wormhole.bar` (fixed) | Free. Install the [wormhole CLI](https://wormhole.bar), run `wormhole login` once (GitHub) to claim the subdomain. Windows build is "coming soon" on their site; `go install github.com/MuhammadHananAsghar/wormhole/cmd/wormhole@latest` or WSL may work. |
 | `pinggy` | fixed with a **Pinggy Pro** token | Uses the built-in `ssh`. Without a token: works, but the link changes every 60 minutes. |
 | `tailscale` | `https://<laptop>.<tailnet>.ts.net` (fixed) | Free. Install Tailscale, log in, allow Funnel for your tailnet once. |
 | `none` | – | Screens only on the local Wi-Fi |
 
 The current link and its QR code appear in /admin and on the TV ticker.
+
+### Cloudflare Tunnel setup (once)
+1. Install `cloudflared` on the bar laptop. Windows: `winget install --id Cloudflare.cloudflared`; macOS: `brew install cloudflared`.
+2. You need a domain whose DNS is managed by Cloudflare (a free Cloudflare account is enough).
+3. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels): create a tunnel of type *Cloudflared*, give it a name like `boss-beurs`, and copy the **token** from the install command it shows. You don't need to run that command - the app runs `cloudflared` itself.
+4. Add a **public hostname** to the tunnel, e.g. `beurs` on `yourdomain.nl`, with service `HTTP` → `localhost:8001` (the `public_port`).
+5. In `config.yaml`: `provider: cloudflare`, `cloudflare_hostname: beurs.yourdomain.nl`, and put the token in the `CLOUDFLARE_TUNNEL_TOKEN` environment variable (or `cloudflare_token`, but then never commit that file).
+
+Point the hostname at port **8001**, never at 8000 - that one has /admin.
 
 ## Development
 

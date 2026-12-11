@@ -61,12 +61,14 @@ class ServerConfig:
     admin_pin: str = "1234"
 
 
-TUNNEL_PROVIDERS = ("none", "wormhole", "pinggy", "tailscale")
+TUNNEL_PROVIDERS = ("none", "cloudflare", "wormhole", "pinggy", "tailscale")
 
 
 @dataclass
 class TunnelConfig:
     provider: str = "none"
+    cloudflare_token: str = ""
+    cloudflare_hostname: str = ""
     wormhole_subdomain: str = "boss-beurs"
     pinggy_token: str = ""
     pinggy_host: str = "a.pinggy.io"
@@ -146,6 +148,9 @@ def validate(cfg: Config) -> None:
             raise ConfigError("zettle_name must be unique per drink.")
     if cfg.tunnel.provider not in TUNNEL_PROVIDERS:
         raise ConfigError(f"tunnel.provider must be one of {TUNNEL_PROVIDERS}")
+    if cfg.tunnel.provider == "cloudflare" and bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")) \
+            and not cfg.tunnel.cloudflare_hostname:
+        raise ConfigError("tunnel.cloudflare_hostname is needed with a Cloudflare tunnel token (e.g. beurs.yourdomain.nl)")
     if cfg.server.port == cfg.server.public_port:
         raise ConfigError("server.port and server.public_port must differ")
     if cfg.market.price_step <= 0:
