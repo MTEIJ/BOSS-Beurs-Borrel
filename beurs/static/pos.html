@@ -10,7 +10,7 @@
   html, body { height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   body { font-size: 16px; }
-  .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; height: 100dvh; }
   header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--boss); }
   header img { height: 36px; border-radius: 3px; }
   header h1 { margin: 0; font-family: var(--serif); font-size: 21px; }
@@ -73,6 +73,35 @@
   .menu button { text-align: left; background: transparent; border: 0; color: var(--text); padding: 12px 14px; font-size: 16px; border-radius: 8px; }
   .menu button:active { background: #2a161b; }
   .menu .ver { color: var(--muted); font-size: 12px; padding: 6px 14px 4px; }
+  .cart h2 .chev { display: none; }
+
+  /* ---------- phones: tiles full width, the order as a sheet at the bottom ---------- */
+  @media (max-width: 760px) {
+    header { gap: 8px; padding: 6px 10px; }
+    header img { height: 28px; } header h1 { display: none; }
+    header .rnd { font-size: 12px; }
+    .chip { padding: 5px 9px; font-size: 12px; }
+    main { grid-template-columns: 1fr; }
+    .tabs { padding: 8px 10px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 10px 10px 200px; }
+    .tile { grid-template-rows: 48px auto auto; padding: 8px; border-radius: 12px; }
+    .tile img, .tile .ph { width: 48px; height: 48px; font-size: 16px; }
+    .tile .nm { font-size: 13.5px; }
+    .tile .pr { font-size: 17px; }
+    .tile .cnt { min-width: 24px; height: 24px; top: 6px; right: 6px; }
+    .cart { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; border-left: 0; border-top: 1px solid rgba(255,255,255,.16);
+            border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.55); max-height: 85dvh; grid-template-rows: auto auto auto; }
+    .cart h2 { cursor: pointer; padding: 12px 16px 6px; }
+    .cart h2 .chev { display: inline; margin-left: 6px; color: var(--gold); }
+    .cart .lines, .cart .clear, .cart .recent { display: none; }
+    .app.cart-open .cart .lines { display: block; max-height: 50dvh; }
+    .app.cart-open .cart .clear { display: block; }
+    .pay { padding: 6px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 0; gap: 8px; }
+    .tot b { font-size: 26px; }
+    .big { padding: 13px; font-size: 18px; }
+    .ov .box { padding: 20px; } .ov .em { font-size: 48px; } .ov h3 { font-size: 24px; } .ov .amt { font-size: 38px; } .ov p { font-size: 16px; }
+    .menu { top: 46px; }
+  }
   #mUpdate { color: var(--gold); font-weight: 800; }
   .iconbtn { position: relative; }
   .iconbtn.has-update::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
@@ -104,7 +133,7 @@
       <div class="grid" id="grid"></div>
     </section>
     <aside class="cart">
-      <h2><span>Order</span><span id="cnt"></span></h2>
+      <h2 id="cartHead"><span>Order</span><span><span id="cnt"></span><span class="chev" id="chev">▲</span></span></h2>
       <div class="lines" id="lines"></div>
       <div class="pay">
         <div class="tot"><span>Total</span><b id="total">€0,00</b></div>
@@ -239,7 +268,10 @@ $("lines").addEventListener("click", e => {
   const b = e.target.closest("button[data-q]"); if (!b || busy) return;
   const n = (cart.get(b.dataset.id) || 0) + (+b.dataset.q); if (n <= 0) cart.delete(b.dataset.id); else cart.set(b.dataset.id, Math.min(99, n)); render();
 });
-$("clear").onclick = () => { if (!busy) { cart.clear(); render(); } };
+$("clear").onclick = () => { if (!busy) { cart.clear(); setSheet(false); render(); } };
+/* phones: tap the order bar to see / hide the lines */
+function setSheet(open) { $("app").classList.toggle("cart-open", open); $("chev").textContent = open ? "▼" : "▲"; }
+$("cartHead").onclick = () => setSheet(!$("app").classList.contains("cart-open"));
 
 /* ---------- paying ---------- */
 function overlay(em, title, amt, text, btn) {
@@ -256,7 +288,7 @@ function ask(text, yes) {
   });
 }
 function done(q, method) {
-  cart.clear(); busy = false; render(); recent();
+  cart.clear(); busy = false; setSheet(false); render(); recent();
   overlay("✅", method === "card" ? "Paid by card" : "Cash - booked", cents(q.total), q.lines.map(l => `${l.qty}× ${l.name}`).join(", "));
   setTimeout(() => $("ov").classList.remove("show"), 2200);
 }
