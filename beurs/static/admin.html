@@ -167,6 +167,8 @@
         <a href="/ticker" target="_blank">📺 TV ticker</a> · <a href="/pos" target="_blank">🧾 Till (Kassa)</a> · <a href="/setup">⚙️ Setup (Zettle key, PINs, links)</a>
       </div>
       <p class="muted" style="font-size:13px">On the TV: open the ticker, press F11 for full screen, click "Enable sound" once for the crash siren.</p>
+      <p style="margin-top:14px"><button class="btn small" id="quitBtn" title="Stops the beurs program on this laptop">⏻ Stop the beurs program</button>
+        <span class="muted" style="font-size:13px">Normal prices go back into Zettle. Start it again with BOSS-Beurs.exe.</span></p>
     </section>
 
     <section>
@@ -428,6 +430,11 @@ function drawPnl(now, cur) {
     x.lineTo(X(t1), Y(0)); x.lineTo(X(t0), Y(0)); x.closePath(); x.fillStyle = col + "33"; x.fill(); x.restore();
   }
 }
+$("quitBtn").onclick = async () => {
+  if (!confirm("Stop the beurs program? The screens and the till stop working until you start it again.")) return;
+  try { await post("/api/admin/quit", {}); document.body.innerHTML = '<div style="padding:60px;text-align:center;font-size:22px">The beurs program has stopped. 🍻<br><small>Start it again with BOSS-Beurs.exe.</small></div>'; }
+  catch (err) { alert("Could not stop: " + err.message); }
+};
 async function checkUpdate() {
   try {
     const u = await api("/api/admin/update");

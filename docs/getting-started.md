@@ -12,8 +12,8 @@
 1. Download **`BOSS-Beurs.exe`** from the [latest release](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest).
 2. Make a folder, e.g. `Documents\BOSS Beurs`, and put the exe in it. Everything the program saves stays in that folder.
 3. Double-click it. Windows may say *"Windows protected your PC"* → **More info → Run anyway** (the program isn't code-signed).
-4. A small **black window** appears: that's the beurs running. Keep it open; closing it stops the beurs
-   (and puts the Zettle prices back). Your browser opens the **setup page**:
+4. A **BOSS icon** appears in the system tray (next to the clock; maybe behind the ^ arrow): that's the beurs
+   running. Click it for *Open admin*, *TV screen*, *Setup* and **Stop BOSS Beurs**. Your browser opens the **setup page**:
    - **How do you sell?** Pick **Tablet till** (recommended): bartenders sell on the tablet app.
      *Zettle app* keeps the normal Zettle app and pushes the beurs prices into Zettle. *Demo* is for trying things out.
    - **Zettle API key**: paste it. The page checks it with Zettle right away.
@@ -33,8 +33,8 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | Doors open | **Open market**. Open the 📺 TV ticker, press F11, click **Sound** once (for the crash siren). |
 | During | Prices change every 2 minutes. Random crashes happen by themselves; the 💥 **Crash** button starts one right away. |
 | During | The tablet shows the same prices as the TV. A changed price during an order? The till asks before charging. |
-| End | **Close market**, then close the black window. Prices go back to normal; the evening is saved as CSV in `data/exports`. |
-| Oops | Laptop crashed or the window was closed mid-borrel? Start the program again: it puts the normal Zettle prices back first. |
+| End | **Close market**, then **Stop BOSS Beurs** (tray icon, or the button at the bottom of admin). Prices go back to normal; the evening is saved as CSV in `data/exports`. |
+| Oops | Laptop crashed mid-borrel? Start the program again: it puts the normal Zettle prices back first. Double-clicking the exe while it's running just opens admin. |
 
 ## After the borrel
 
@@ -55,4 +55,4 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | Setup says Zettle doesn't accept the key | Make a new key on my.zettle.com → API keys (see the setup page for the boxes to tick). |
 | The tablet can't connect | Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
 | The public link doesn't work | See the status in admin; check the Cloudflare routes ([online links](online-links.md)). |
-| The program closed by itself | Look in `data/beurs.log`, or ask the IT person of the BoCo. |
+| The program closed by itself / no tray icon | Look in `data/beurs.log` in the program folder, or ask the IT person of the BoCo. |

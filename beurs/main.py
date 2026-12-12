@@ -1,5 +1,8 @@
-"""Start the beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser
-(full screen etc. just work); the small black window shows the status. --headless: no browser.
+"""Start the beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser.
+
+The exe has no terminal: a BOSS icon in the system tray (next to the clock) shows it's running and
+has Open admin / TV screen / Stop. From source (python run.py) the terminal does that job.
+--headless: no browser, no tray.
 
 Everything lives next to the program: .env (keys/PINs/links) and data/ (layout, settings, exports).
 The first start opens the setup page; after saving it the beurs starts by itself.
@@ -149,6 +152,12 @@ class Runner:
             info = await updater.latest() if updater.can_update() else None
             return {"current": __version__, "can_update": updater.can_update(), "latest": info}
 
+        @app.post("/api/admin/quit", dependencies=[Depends(admin)])
+        async def quit_program():
+            """Stop the whole program (Zettle prices are put back first)."""
+            self.loop.call_later(0.3, self.stop)
+            return {"ok": True}
+
         @app.post("/api/admin/update", dependencies=[Depends(admin)])
         async def do_update():
             if app.state.market.running:
@@ -200,19 +209,21 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S",
                         handlers=handlers)
     updater.cleanup_old()
+    headless = "--headless" in argv
+    if not headless and _already_running():
+        webbrowser.open(f"http://127.0.0.1:{PORT}/admin")      # double-clicked twice: just open it
+        return 0
     runner = Runner(root)
     if os.name == "nt":
         _stop_on_console_close(runner)
-        try:
-            import ctypes
-            ctypes.windll.kernel32.SetConsoleTitleW("BOSS Beurs Borrel - keep this window open")
-        except Exception:
-            pass
     thread = threading.Thread(target=lambda: asyncio.run(runner.run()), daemon=True)
     thread.start()
     runner.ready.wait(30)
-    if "--headless" not in argv:
+    if not headless:
         webbrowser.open(f"http://127.0.0.1:{PORT}{runner.start_page}")
+        if _run_tray(runner, root):           # blocks until "Stop" (or the program stops by itself)
+            runner.done.wait(60)
+            return _respawn(runner)
     try:
         while not runner.done.wait(0.5):
             pass
@@ -221,6 +232,62 @@ def main(argv: list[str] | None = None) -> int:
         runner.stop()
         runner.done.wait(60)
     return _respawn(runner)
+
+
+def _already_running() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _run_tray(runner: Runner, root: Path) -> bool:
+    """System-tray icon for the exe (no terminal). Returns False when there's no tray (e.g. from source)."""
+    if not getattr(sys, "frozen", False) and "--tray" not in sys.argv:
+        return False
+    try:
+        import pystray
+        from PIL import Image
+    except Exception as e:
+        log.info("No tray icon: %s", e)
+        return False
+    logo = Image.open(Path(__file__).parent / "static" / "logo.png").convert("RGBA")
+    side = max(logo.size)
+    icon_img = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    icon_img.paste(logo, ((side - logo.width) // 2, (side - logo.height) // 2))
+    url = f"http://127.0.0.1:{PORT}"
+
+    def open_page(path):
+        return lambda icon, item: webbrowser.open(url + path)
+
+    def stop(icon, item):
+        icon.notify("Stopping - putting the normal prices back…", "BOSS Beurs")
+        runner.stop()
+        runner.done.wait(60)
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("Open admin", open_page("/admin"), default=True),
+        pystray.MenuItem("TV screen", open_page("/ticker")),
+        pystray.MenuItem("Setup", open_page("/setup")),
+        pystray.MenuItem("Program folder", lambda icon, item: os.startfile(str(root)) if os.name == "nt" else None),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Stop BOSS Beurs", stop),
+    )
+    icon = pystray.Icon("boss-beurs", icon_img, f"BOSS Beurs Borrel {__version__}", menu)
+
+    def started(icon):
+        icon.visible = True
+        try:
+            icon.notify("Running - admin is open in your browser. Stop it here, next to the clock.", "BOSS Beurs")
+        except Exception:
+            pass
+        # the program can also stop by itself (admin "Stop program", self-update): close the icon then
+        threading.Thread(target=lambda: (runner.done.wait(), icon.stop()), daemon=True).start()
+
+    icon.run(setup=started)
+    return True
 
 
 def _stop_on_console_close(runner: Runner) -> None:
