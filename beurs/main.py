@@ -1,4 +1,5 @@
-"""Start the beurs: the desktop window (BOSS-Beurs.exe) or headless (python run.py --headless).
+"""Start the beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser
+(full screen etc. just work); the small black window shows the status. --headless: no browser.
 
 Everything lives next to the program: .env (keys/PINs/links) and data/ (layout, settings, exports).
 The first start opens the setup page; after saving it the beurs starts by itself.
@@ -63,7 +64,7 @@ class Runner:
         self.problem = ""
         self.failed = False
         self.respawn: Path | None = None     # start this exe after closing (self-update)
-        self.window = None
+        self.done = threading.Event()
 
     def request_restart(self):
         if self.loop:
@@ -72,13 +73,14 @@ class Runner:
     def stop(self):
         self.quit = True
         self.request_restart()
-        if self.window is not None:
-            try:
-                self.window.destroy()
-            except Exception:
-                pass
 
     async def run(self):
+        try:
+            await self._run()
+        finally:
+            self.done.set()
+
+    async def _run(self):
         self.loop = asyncio.get_running_loop()
         while not self.quit:
             self.restart.clear()
@@ -175,12 +177,15 @@ class Runner:
    TV screen    http://127.0.0.1:{s.port}/ticker
    Till (tablet app)  {till}
    Public link  {('https://' + cfg.tunnel.cloudflare_hostname) if cfg.tunnel.cloudflare_hostname else 'off'}
+
+   Keep this window open during the borrel.
+   To stop: close this window (or press Ctrl+C). Zettle prices go back to normal.
 """, flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    # the exe has no console window: give print() and uvicorn's log formatter somewhere harmless to write
+    # no console (e.g. started without one): give print() and uvicorn's log formatter somewhere harmless to write
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
@@ -196,35 +201,50 @@ def main(argv: list[str] | None = None) -> int:
                         handlers=handlers)
     updater.cleanup_old()
     runner = Runner(root)
-    headless = "--headless" in argv
-    webview = None
-    if not headless:
+    if os.name == "nt":
+        _stop_on_console_close(runner)
         try:
-            import webview  # pywebview: a real window (Edge WebView2 on Windows)
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW("BOSS Beurs Borrel - keep this window open")
         except Exception:
-            webview = None
-    if webview is None:
-        if not headless:
-            threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}{runner.start_page}")).start()
-        try:
-            asyncio.run(runner.run())
-        except KeyboardInterrupt:
             pass
-        return _respawn(runner)
-
     thread = threading.Thread(target=lambda: asyncio.run(runner.run()), daemon=True)
     thread.start()
     runner.ready.wait(30)
-    window = runner.window = webview.create_window("BOSS Beurs Borrel", f"http://127.0.0.1:{PORT}{runner.start_page}",
-                                   width=1400, height=900, min_size=(900, 600))
-    window.events.closing += lambda: runner.stop()
-    webview.start(private_mode=False, storage_path=str(root / "data" / "window"))
-    runner.stop()
-    thread.join(60)          # zettle-write: wait until the original prices are back in Zettle
+    if "--headless" not in argv:
+        webbrowser.open(f"http://127.0.0.1:{PORT}{runner.start_page}")
+    try:
+        while not runner.done.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        print("\n  Stopping... (putting the Zettle prices back if needed)", flush=True)
+        runner.stop()
+        runner.done.wait(60)
     return _respawn(runner)
+
+
+def _stop_on_console_close(runner: Runner) -> None:
+    """Closing the black window: stop cleanly (Windows gives us a few seconds)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+        def handler(event):
+            if event in (0, 1):            # Ctrl+C / Ctrl+Break: handled by KeyboardInterrupt
+                return False
+            runner.stop()                  # window closed, logoff or shutdown
+            runner.done.wait(4.5)
+            return True
+
+        runner._console_handler = handler  # keep a reference
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(handler, True)
+    except Exception as e:
+        log.info("No console close handler: %s", e)
 
 
 def _respawn(runner: Runner) -> int:
     if runner.respawn:
-        subprocess.Popen([str(runner.respawn)], close_fds=True)
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        subprocess.Popen([str(runner.respawn)], close_fds=True, creationflags=flags)
     return 0

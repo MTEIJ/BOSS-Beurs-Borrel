@@ -10,11 +10,11 @@ from beurs.zettle import ZettleClient
 from tests.test_zettle import ROOT, FakeZettle, fake_key
 
 
-def make(mode="zettle-read", tmp_path=None):
+def make(mode="zettle-read", tmp_path=None, fake=None):
     cfg = default_config(tmp_path or ".")    # data/ (items.json, exports) goes in tmp_path
     cfg.mode = mode
     cfg.zettle.category = "Bar"
-    fake = FakeZettle()
+    fake = fake or FakeZettle()
     client = ZettleClient(fake_key(), http=httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)))
     main, public = create_apps(cfg, zettle_client=client, backup_dir=tmp_path, enable_tunnel=False, tick_seconds=0.05)
     return cfg, fake, main, public
@@ -207,3 +207,21 @@ def test_till_folders_follow_categories(tmp_path):
     with TestClient(main) as c:
         d = c.get("/api/state").json()["drinks"][0]
         assert "folder" in d and d["category"] == (d["folder"] or "Other")
+
+
+def test_unclosed_beurs_puts_normal_prices_back_at_start(tmp_path):
+    cfg, fake, main, public = make("zettle-write", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        c.post("/api/admin/start", headers=pin)
+        c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
+        assert fake.price("p1") == 130
+        main.state.runtime["bridge"].write = False      # simulate a crash: no restore on the way out
+    assert fake.price("p1") == 130                       # beurs price left behind in Zettle
+    cfg2, _, main2, _ = make("zettle-write", tmp_path, fake=fake)
+    with TestClient(main2) as c:
+        assert fake.price("p1") == 150                   # normal price back as soon as it starts
+        s = c.get("/api/state", headers=pin).json()
+        assert {d["name"]: d["base"] for d in s["drinks"]}["Bier"] == 1.5
+        c.post("/api/admin/stop", headers=pin)
+    assert fake.price("p1") == 150

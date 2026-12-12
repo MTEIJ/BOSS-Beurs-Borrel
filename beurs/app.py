@@ -241,6 +241,9 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
             bridge = ZettleBridge(cfg, market, client, backup_dir)
             items = await bridge.setup()  # raises -> server does not start, nothing was changed
+            if getattr(bridge, "leftover", False):
+                # the last beurs wasn't closed (laptop crashed, window closed): normal prices first
+                await bridge.restore(keep_active=True)
             market.set_drinks(items)
             remember_defaults()
             apply_items(market, items_file)

@@ -192,9 +192,10 @@ class ZettleBridge:
         full = self.backup_dir / f"products-{stamp}.json"
         full.write_text(json.dumps(library, indent=2, ensure_ascii=False))
         self.status.backup_file = str(full)
-        if originals and not getattr(self, "_setup_done", False):
+        self.leftover = bool(originals) and not getattr(self, "_setup_done", False)
+        if self.leftover:
             self.status.errors.insert(0, {"t": time.time(), "text":
-                "Previous beurs was not closed properly - using original prices from that backup."})
+                "Previous beurs was not closed properly - the original prices are put back now."})
         self.active_file.write_text(json.dumps(
             {"created": stamp, "full_backup": full.name, "drinks": self.products}, indent=2, ensure_ascii=False))
         self.status.restored = False
@@ -253,8 +254,9 @@ class ZettleBridge:
             self.pushed.update(todo)
             self.status.last_push = time.time()
 
-    async def restore(self) -> bool:
-        """Put the original prices back and verify. Returns True if all match."""
+    async def restore(self, keep_active: bool = False) -> bool:
+        """Put the original prices back and verify. Returns True if all match.
+        keep_active: keep the crash-safety file (used at start-up, when the beurs keeps running)."""
         if not self.write:
             return True
         async with self._push_lock:
@@ -277,7 +279,7 @@ class ZettleBridge:
                 self.status.error("Restore check failed: " + "; ".join(wrong[:5]))
                 self.status.restored = False
                 return False
-            if self.active_file.exists():
+            if self.active_file.exists() and not keep_active:
                 self.active_file.replace(self.backup_dir / f"restored-{datetime.now():%Y%m%d-%H%M%S}.json")
             self.status.restored = True
             self.status.good("All prices restored and checked")

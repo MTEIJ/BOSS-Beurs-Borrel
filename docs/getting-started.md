@@ -12,13 +12,15 @@
 1. Download **`BOSS-Beurs.exe`** from the [latest release](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest).
 2. Make a folder, e.g. `Documents\BOSS Beurs`, and put the exe in it. Everything the program saves stays in that folder.
 3. Double-click it. Windows may say *"Windows protected your PC"* → **More info → Run anyway** (the program isn't code-signed).
-4. The **setup page** opens:
+4. A small **black window** appears: that's the beurs running. Keep it open; closing it stops the beurs
+   (and puts the Zettle prices back). Your browser opens the **setup page**:
    - **How do you sell?** Pick **Tablet till** (recommended): bartenders sell on the tablet app.
      *Zettle app* keeps the normal Zettle app and pushes the beurs prices into Zettle. *Demo* is for trying things out.
    - **Zettle API key**: paste it. The page checks it with Zettle right away.
    - **PINs**: made up for you. The **admin PIN** is for the committee, the **till PIN** for the bartenders. Write them down.
    - **Online links** (optional): see [online links](online-links.md).
-5. **Save & start**. The admin screen opens.
+5. **Save & start**. The admin screen opens in your browser. Closed the browser by accident? The beurs keeps
+   running; open `http://127.0.0.1:8000/admin` again.
 
 Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you're set.
 
@@ -31,7 +33,8 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | Doors open | **Open market**. Open the 📺 TV ticker, press F11, click **Sound** once (for the crash siren). |
 | During | Prices change every 2 minutes. Random crashes happen by themselves; the 💥 **Crash** button starts one right away. |
 | During | The tablet shows the same prices as the TV. A changed price during an order? The till asks before charging. |
-| End | **Close market**. Prices go back to normal; the evening is saved as CSV in `data/exports`. |
+| End | **Close market**, then close the black window. Prices go back to normal; the evening is saved as CSV in `data/exports`. |
+| Oops | Laptop crashed or the window was closed mid-borrel? Start the program again: it puts the normal Zettle prices back first. |
 
 ## After the borrel
 
