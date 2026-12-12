@@ -5,6 +5,16 @@
 <p align="center"><b>The stock-exchange borrel of the Borrelcommissie S.A. Astatine.</b><br>
 Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 
+<p align="center">
+  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest/download/BOSS-Beurs.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-BOSS--Beurs.exe-7b1f2d?style=for-the-badge&logo=windows&logoColor=white"></a>
+  &nbsp;
+  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases?q=kassa&expanded=true"><img alt="Tablet app" src="https://img.shields.io/badge/Tablet%20app-BOSS%20Beurs%20Kassa-3ddc84?style=for-the-badge&logo=android&logoColor=white"></a>
+</p>
+<p align="center">
+  <img alt="Latest version" src="https://img.shields.io/github/v/release/MTEIJ/BOSS-Beurs-Borrel?filter=beurs-v*&label=laptop%20program&color=f3c969">
+  <img alt="Latest tablet app" src="https://img.shields.io/github/v/release/MTEIJ/BOSS-Beurs-Borrel?filter=kassa-v*&label=tablet%20app&color=3ddc84">
+</p>
+
 ---
 
 ## How it works (the 20-second version)
@@ -18,7 +28,7 @@ Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 
 ## For drafters: running a beurs
 
-1. **Download** `BOSS-Beurs.exe` from [Releases](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest) and put it in its own folder.
+1. **Download** `BOSS-Beurs.exe` with the button above and put it in its own folder.
 2. **Double-click** it. A small black window appears (keep it open) and your browser opens. The first time that's the setup page: pick how you sell, paste the Zettle key, write down the PINs. Done.
 3. **Open the market** in the admin screen, put the 📺 TV ticker full screen (F11) and click *Sound* once.
 4. **Bartenders** open *BOSS Beurs Kassa* on the tablet and log in with the till PIN.
