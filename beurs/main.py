@@ -53,6 +53,13 @@ def lan_ip() -> str:
         return "127.0.0.1"
 
 
+def make_server(app, host: str, port: int) -> uvicorn.Server:
+    # proxy_headers=False: never take the client address from X-Forwarded-For. Requests through
+    # cloudflared must keep 127.0.0.1 as their address, or the app can't tell they came through the
+    # tunnel (and would skip the Cloudflare Access check and the private-link start page).
+    return uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning", proxy_headers=False))
+
+
 class Runner:
     """Runs the servers; restarts them when the setup changes; stops cleanly (restores Zettle prices)."""
 
@@ -127,7 +134,7 @@ class Runner:
             add_setup_routes(app, self.root, on_saved, problem=lambda: self.problem)
             self.start_page = "/setup"
             log.warning("Not set up yet: open http://127.0.0.1:%d/setup", PORT)
-            return [uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))]
+            return [make_server(app, "127.0.0.1", PORT)]
 
         for w in cfg.warnings:
             log.warning(w)
@@ -139,8 +146,8 @@ class Runner:
         host = "127.0.0.1" if s.private_hostname else s.host
         self.start_page = "/admin"
         self._print_banner(cfg)
-        return [uvicorn.Server(uvicorn.Config(main_app, host=host, port=s.port, log_level="warning")),
-                uvicorn.Server(uvicorn.Config(public_app, host="127.0.0.1", port=s.public_port, log_level="warning"))]
+        return [make_server(main_app, host, s.port),
+                make_server(public_app, "127.0.0.1", s.public_port)]
 
     def _add_update_routes(self, app: FastAPI, cfg):
         def admin(x_admin_pin: str = Header(default="")):

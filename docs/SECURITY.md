@@ -25,6 +25,7 @@ Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link
 | 8 | Payment bridge in the tablet app was available to any page shown in the app | A foreign page could start a payment on the reader | Bridge only works for the configured laptop address; the app refuses to open other sites |
 | 9 | Product-photo proxy accepted any host ending in `zettle.com` (e.g. `evilzettle.com`) | Laptop could be made to fetch from other hosts | Only `zettle.com` / `izettle.com` and their subdomains |
 | 10 | No browser security headers | Clickjacking / content sniffing | `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `no-store` on the API |
+| 11 | The web server took the visitor address from Cloudflare's forwarding header | Requests through the tunnel looked local: the app's own Cloudflare Access check was skipped (Cloudflare Access itself still applied) | Forwarding headers are ignored; tunnel requests are always recognised and must carry a valid Access login |
 
 Tests for these are in `tests/test_security.py`.
 

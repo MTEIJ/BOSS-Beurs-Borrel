@@ -141,3 +141,26 @@ def test_private_link_root_opens_admin(tmp_path, monkeypatch):
         assert c.get("/", headers=hdr, follow_redirects=False).headers["location"] == "/admin"
     with TestClient(main) as c:
         assert c.get("/", follow_redirects=False).headers["location"] == "/ticker"
+
+
+def test_real_server_does_not_trust_forwarded_addresses(tmp_path):
+    """Through cloudflared the request comes from 127.0.0.1 with X-Forwarded-For set: it must
+    still count as 'through the tunnel' (so Cloudflare Access is required)."""
+    import socket, threading, time, httpx
+    from beurs.main import make_server
+    cfg, main, public = setup(tmp_path)
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0)); port = sk.getsockname()[1]
+    srv = make_server(main, "127.0.0.1", port)
+    srv.install_signal_handlers = lambda: None
+    t = threading.Thread(target=srv.run, daemon=True); t.start()
+    for _ in range(100):
+        if srv.started: break
+        time.sleep(0.05)
+    try:
+        hdr = {"X-Forwarded-For": "203.0.113.7", "CF-Connecting-IP": "203.0.113.7"}
+        r = httpx.get(f"http://127.0.0.1:{port}/admin", headers=hdr)
+        assert r.status_code == 403            # Access not configured -> refused, not served
+        assert httpx.get(f"http://127.0.0.1:{port}/admin").status_code == 200   # on the laptop itself: fine
+    finally:
+        srv.should_exit = True; t.join(5)
