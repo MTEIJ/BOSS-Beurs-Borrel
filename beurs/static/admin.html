@@ -191,11 +191,13 @@ async function api(path, body) {
   const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" },
                                  body: body === undefined ? undefined : JSON.stringify(body) });
   if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("pin"); }
+  if (r.status === 429) { showLogin("Too many wrong PINs - wait 5 minutes, then try again"); throw new Error("pin"); }
   return r.json();
 }
 function showLogin(err) {
   $("main").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || "";
-  if (err) { $("pin").value = ""; try { sessionStorage.removeItem("beursPin"); } catch (e) {} }
+  // forget the PIN, so background updates stop trying an old one (that keeps this device locked out)
+  if (err) { PIN = ""; $("pin").value = ""; try { sessionStorage.removeItem("beursPin"); } catch (e) {} }
   $("pin").focus();
 }
 async function login() {
@@ -225,6 +227,7 @@ function flashInput(el, ok) { el.classList.remove("saved", "bad"); void el.offse
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("pin"); }
+  if (r.status === 429) { showLogin("Too many wrong PINs - wait 5 minutes, then try again"); throw new Error("pin"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 404 || r.status === 405 ? "the app is still the old version - restart it" : (j.detail || `error ${r.status}`));
   return j;
@@ -376,7 +379,7 @@ async function setVisible(id, visible) {
                                                      body: JSON.stringify({ drink_id: id, visible }) });
     if (r.status === 401) { showLogin("Wrong PIN"); return; }
     ok = r.ok;
-    if (!ok) why = r.status === 404 || r.status === 405 ? "the app is still the old version - restart it (Ctrl+C in the black window, then start.bat)" : `error ${r.status}`;
+    if (!ok) why = r.status === 404 || r.status === 405 ? "the program is still the old version - stop and start BOSS Beurs again" : `error ${r.status}`;
   } catch (e) { why = "the app is not reachable"; }
   const msg = $("visMsg");
   msg.textContent = ok ? "" : `Could not switch: ${why}.`;

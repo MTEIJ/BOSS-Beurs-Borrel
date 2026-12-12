@@ -173,15 +173,20 @@ let PIN = store.get("beursPosPin", ""), S = null, tab = null, cart = new Map(), 
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (r.status === 401) { lock("Wrong PIN"); throw new Error("Wrong PIN"); }
+  if (r.status === 429) { lock("Too many wrong PINs - wait 5 minutes, then try again"); throw new Error("locked"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail || `error ${r.status}`);
   return j;
 }
-function lock(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; $("pin").value = ""; }
+function lock(err) {
+  // forget the PIN, so nothing keeps trying an old one in the background (that would keep this device locked out)
+  PIN = ""; store.del("beursPosPin");
+  $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; $("pin").value = "";
+}
 async function unlock() {
-  PIN = $("pin").value;
+  PIN = $("pin").value.trim();
   const r = await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } });
-  if (!r.ok) { $("loginErr").textContent = "Wrong PIN"; return; }
+  if (!r.ok) { lock(r.status === 429 ? "Too many wrong PINs - wait 5 minutes, then try again" : "Wrong PIN"); return; }
   store.set("beursPosPin", PIN); $("login").hidden = true; $("app").hidden = false; tick(); recent(); retryUnbooked();
 }
 $("loginBtn").onclick = unlock; $("pin").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
@@ -337,7 +342,7 @@ async function bookWithRetry(body) {
   const q = JSON.parse(store.get("unbooked", "[]")); q.push(body); store.set("unbooked", JSON.stringify(q)); return false;
 }
 async function retryUnbooked() {
-  const q = JSON.parse(store.get("unbooked", "[]")); if (!q.length) return;
+  const q = JSON.parse(store.get("unbooked", "[]")); if (!q.length || !PIN) return;
   const left = [];
   for (const b of q) { try { await post("/api/pos/complete", b); } catch (e) { left.push(b); } }
   if (left.length) store.set("unbooked", JSON.stringify(left)); else store.del("unbooked");
@@ -378,8 +383,11 @@ if (APP) {
 }
 function alertBox(t) { overlay("ℹ️", t, "", "", true); }
 async function recent() {
+  if (!PIN) return;
   try {
-    const r = await (await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } })).json();
+    const res = await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } });
+    if (res.status === 401 || res.status === 429) { lock(res.status === 429 ? "Too many wrong PINs - wait 5 minutes, then try again" : "PIN changed - log in again"); return; }
+    const r = await res.json();
     $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "💳" : "💶"} ${esc(p.items)}</span><b class="num">${cents(p.total)}</b></div>`).join("");
   } catch (e) {}
 }
@@ -389,7 +397,7 @@ function render() { if (!S) return; renderTop(); renderTabs(); renderGrid(); ren
 async function tick() {
   try { S = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); render(); } catch (e) {}
 }
-if (PIN) { $("app").hidden = false; tick(); recent(); retryUnbooked(); fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } }).then(r => { if (!r.ok) lock(); }); }
+if (PIN) { $("app").hidden = false; tick(); recent(); retryUnbooked(); fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } }).then(r => { if (r.status === 401) lock("PIN changed - log in again"); else if (r.status === 429) lock("Too many wrong PINs - wait 5 minutes, then try again"); }); }
 else lock();
 setInterval(() => { if (!$("app").hidden) tick(); }, 1000);
 setInterval(() => { if (!$("app").hidden) recent(); }, 8000);
