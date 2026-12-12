@@ -184,6 +184,11 @@ def test_item_order_is_saved_and_restored(tmp_path):
         assert c.post("/api/admin/order", json={"ids": ids}).status_code == 401
         # guard settings still work (they were briefly broken)
         assert c.post("/api/admin/settings", headers=admin, json={"guard_pct": 8}).status_code == 200
+        r = c.post("/api/admin/settings", headers=admin, json={"target": -50}).json()
+        assert r["target"] == -50
+        assert c.post("/api/admin/settings", headers=admin, json={"target_off": True}).json()["target"] is None
+        assert c.post("/api/admin/noise", headers=admin, json={"level": "medium"}).status_code == 200
+        assert c.post("/api/admin/noise", headers=admin, json={"level": "x"}).status_code == 400
     assert (tmp_path / "data" / "items.json").exists()
     cfg2, fake2, main2, public2 = make("zettle-read", tmp_path)
     with TestClient(main2) as c:

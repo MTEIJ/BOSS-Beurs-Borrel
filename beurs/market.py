@@ -28,6 +28,11 @@ CHART_SECONDS = 60 * 60     # charts show the last hour
 CHART_POINTS = 180
 
 
+TARGET_MAX_BIAS = 0.08    # with a target, prices drift at most 8% below/above the original price
+TARGET_SCALE = 250.0      # euros of room that give the full 8% (smaller room = smaller drift)
+# "Price noise" in admin: (random move per round, chart wiggle between rounds) as a share of the price
+NOISE_LEVELS = {"low": (0.015, 0.005), "medium": (0.03, 0.01), "high": (0.06, 0.02)}
+
 def make_symbols(names: list[str], given: list[str] | None = None) -> list[str]:
     """Stock-style tickers: 'Heineken' -> HEIN, 'Radler 0.0' -> RADL, unique."""
     given = given or [""] * len(names)
@@ -375,10 +380,41 @@ class Market:
             "cost_coverage_pct": round(with_cost / sold * 100) if sold else 100,
             "guard_pct": self.m.guard.stop_crashes_below_pct,
             "guard_tripped": self.guard_tripped,
+            "target": self.m.guard.target,
+            "target_room": None if self.target_room() is None else round(self.target_room(), 2),
         }
+
+    def target_room(self) -> float | None:
+        """Euros left before the target result is reached (negative = past it). None = no target."""
+        t = self.m.guard.target
+        if t is None:
+            return None
+        return sum(s.revenue - s.normal_revenue for s in self.drinks.values()) - t
+
+    def bias(self) -> float:
+        """Where prices drift to, relative to the original price: below while there is budget left to give
+        away, above once the target is passed. At most 8% either way."""
+        room = self.target_room()
+        if room is None:
+            return 0.0
+        return max(-TARGET_MAX_BIAS, min(TARGET_MAX_BIAS, -room / TARGET_SCALE))
+
+    def noise_amounts(self) -> tuple[float, float]:
+        """(per-round price noise, chart wiggle) as a share of the price."""
+        return NOISE_LEVELS.get(self.m.noise_level, (self.m.noise, self.m.jitter))
+
+    def set_noise(self, level: str) -> None:
+        if level not in NOISE_LEVELS and level != "off":
+            raise ValueError(f"Unknown noise level: {level}")
+        self.m.noise_level = level
+        if level == "off":
+            for s in self.drinks.values():
+                s.wiggle = 0.0
 
     def _check_guard(self, now: float) -> None:
         g = self.m.guard.stop_crashes_below_pct
+        if self.m.guard.target is not None:
+            return                       # the target steers instead (see bias / tick)
         if g is None or not self.auto_crash or self.guard_override:
             return
         p = self.pnl()
@@ -411,29 +447,37 @@ class Market:
             return False
 
         if self.auto_crash and self.next_auto_crash and now >= self.next_auto_crash:
-            self.crash()
-            return True
+            room = self.target_room()
+            if room is not None and room <= 0:      # target reached: no free crashes, try again later
+                self._schedule_auto_crash(now)
+                self._log("info", "Target reached - random crash skipped", now)
+            else:
+                self.crash()
+                return True
 
+        noise, jitter = self.noise_amounts()
+        bias = self.bias()
         tau = max(1.0, self.m.decay_minutes * 60)
         k = 1 - math.exp(-dt / tau)
         for s in self.drinks.values():
-            s.live += (s.cfg.base - s.live) * k
-            if self.m.jitter and dt > 0:   # visual wiggle, pulled back to 0 within ~2 minutes
-                s.wiggle = s.wiggle * math.exp(-dt / 120) + self.rng.gauss(0, self.m.jitter * s.cfg.base) * math.sqrt(dt / 60)
+            anchor = self._clamp(s.cfg, s.cfg.base * (1 + bias))
+            s.live += (anchor - s.live) * k
+            if jitter and dt > 0:   # visual wiggle, pulled back to 0 within ~2 minutes
+                s.wiggle = s.wiggle * math.exp(-dt / 120) + self.rng.gauss(0, jitter * s.cfg.base) * math.sqrt(dt / 60)
         self._sample(now)
 
         rs = self.m.round_seconds
         if rs <= 0:
-            if dt > 0 and self.m.noise:
+            if dt > 0 and noise:
                 for s in self.drinks.values():
-                    s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, self.m.noise * s.cfg.base) * math.sqrt(dt / 60))
+                    s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, noise * s.cfg.base) * math.sqrt(dt / 60))
             return self._set_shown(now, {k: self._round(s.cfg, s.live) for k, s in self.drinks.items()})
 
         if now - self.round_started >= rs:
             self.round_started = now
             for s in self.drinks.values():
-                if self.m.noise:
-                    s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, self.m.noise * s.cfg.base))
+                if noise and s.fixed is None:
+                    s.live = self._clamp(s.cfg, s.live + self.rng.gauss(0, noise * s.cfg.base))
             self._set_shown(now, {k: self._round(s.cfg, s.live) for k, s in self.drinks.items()})
             self.version += 1  # a new round always counts, even if nothing moved
             return True
@@ -498,6 +542,7 @@ class Market:
             "next_round_in": next_round,
             "round_seconds": rs,
             "auto_crash": self.auto_crash,
+            "noise_level": self.m.noise_level,
             "next_auto_crash_in": (self.next_auto_crash - now) if self.next_auto_crash else None,
             "drinks": drinks,
             "events": list(self.events)[:20],

@@ -188,3 +188,45 @@ def test_csv_exports(cfg, tmp_path):
     assert "TOTAL" in summary and "Fris" in summary
     files = save_exports(m, tmp_path)
     assert len(files) == 2 and all(f.exists() for f in files)
+
+
+def test_target_steers_prices_and_crashes(cfg):
+    """A loss budget pulls prices below normal while there is budget left; once spent, no more random crashes."""
+    m, clock = make(cfg, round_seconds=120, noise=0, decay_minutes=1)
+    cfg.market.guard.target = -50
+    m.start()
+    assert m.target_room() == pytest.approx(50)
+    for _ in range(40):
+        clock.t += 15
+        m.tick()
+    bier = m.drinks["bier"]
+    assert bier.live < bier.cfg.base                      # budget left: drifts below the normal price
+    # spend the budget: sell during a deep crash
+    m.crash(600, depth=None)
+    while m.target_room() > 0:
+        m.record_sale("bier")
+    clock.t += 601
+    m.tick()                                              # crash over
+    m.auto_crash = True
+    m.next_auto_crash = clock.t + 1
+    for _ in range(40):
+        clock.t += 15
+        m.tick()
+    assert not m.in_crash                                 # target reached: random crash skipped
+    assert bier.live > bier.cfg.base                      # and prices lean up to win some back
+    assert m.pnl()["target"] == -50 and m.pnl()["target_room"] <= 0
+
+
+def test_noise_levels(cfg):
+    m, clock = make(cfg, round_seconds=60, noise=0)
+    m.start()
+    m.set_noise("high")
+    assert m.noise_amounts() == (0.06, 0.02) and m.snapshot()["noise_level"] == "high"
+    before = {k: s.live for k, s in m.drinks.items()}
+    clock.t += 61
+    m.tick()
+    assert any(abs(s.live - before[k]) > 1e-9 for k, s in m.drinks.items())
+    m.set_noise("off")
+    assert m.noise_amounts() == (0, 0)
+    with pytest.raises(ValueError):
+        m.set_noise("loud")

@@ -82,12 +82,18 @@ class CancelIn(BaseModel):
     reason: str = ""
 
 
+class NoiseIn(BaseModel):
+    level: str                               # off / low / medium / high
+
+
 class SettingsIn(BaseModel):
     round_seconds: int | None = None
     crash_depth_pct: float | None = None     # 15 = -15%; 100 = to the floor
     crash_seconds: int | None = None
     guard_pct: float | None = None           # -5 = switch random crashes off 5% below original
     guard_off: bool = False
+    target: float | None = None              # euros vs original prices: -50 = may give away 50
+    target_off: bool = False
     till_cash: bool | None = None
 
 
@@ -402,6 +408,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 "crash_depth_pct": 100 if m.crash.depth is None else round(m.crash.depth * 100),
                 "crash_seconds": m.crash.duration_seconds,
                 "guard_pct": m.guard.stop_crashes_below_pct,
+                "target": m.guard.target,
                 "till_cash": cfg.server.till_cash}
 
     @app.post("/api/admin/settings", dependencies=[Depends(require_pin)])
@@ -426,6 +433,14 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             changes["stop_crashes_below_pct"] = "null"
         elif body.guard_pct is not None:
             m.guard.stop_crashes_below_pct = changes["stop_crashes_below_pct"] = -abs(body.guard_pct)
+        if body.target_off:
+            m.guard.target = None
+            changes["target"] = "null"
+        elif body.target is not None:
+            if not -10000 <= body.target <= 10000:
+                raise HTTPException(400, "Target: -10000 - 10000 euro")
+            m.guard.target = changes["target"] = round(body.target, 2)
+            market.guard_tripped = False
         if body.till_cash is not None:
             cfg.server.till_cash = changes["till_cash"] = bool(body.till_cash)
         if changes:
@@ -652,6 +667,15 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @app.post("/api/admin/auto_crash", dependencies=[Depends(require_pin)])
     def auto_crash(body: ToggleIn):
         market.set_auto_crash(body.on, manual=True)
+        return {"ok": True}
+
+    @app.post("/api/admin/noise", dependencies=[Depends(require_pin)])
+    def noise(body: NoiseIn):
+        try:
+            market.set_noise(body.level)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        save_settings(cfg)
         return {"ok": True}
 
     @app.post("/api/admin/sale", dependencies=[Depends(require_pin)])

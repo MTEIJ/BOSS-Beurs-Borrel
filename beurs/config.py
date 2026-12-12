@@ -47,6 +47,9 @@ class CrashConfig:
 class GuardConfig:
     """Profit/loss guard: compares takings with the same drinks at the original prices."""
     stop_crashes_below_pct: float | None = -5.0   # switch random crashes off below this (None = never)
+    # Target result in euros vs the original prices: -50 = the beurs may give away 50 euros tonight,
+    # 20 = aim to earn 20 extra. None = off. When set, it replaces the % guard above.
+    target: float | None = None
 
 
 @dataclass
@@ -78,6 +81,7 @@ class MarketConfig:
     decay_minutes: float = 8
     noise: float = 0.0        # random change of the pay price per round (0 = only demand moves prices)
     jitter: float = 0.0       # optional visual wiggle of the chart line (0 = lines only move after real sales)
+    noise_level: str = "off"  # "Price noise" in admin: off / low / medium / high random moves every round
     cross_effect: float = 1.0
     crash: CrashConfig = field(default_factory=CrashConfig)
     defaults: LimitDefaults = field(default_factory=LimitDefaults)

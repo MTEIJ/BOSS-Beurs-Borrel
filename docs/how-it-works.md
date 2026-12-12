@@ -15,8 +15,13 @@
 - Everything drops to **15% below normal** (never under the minimum or the purchase price) for **90 seconds**.
 - Afterwards prices return to where they were before the crash.
 - Random crashes come every 25–50 minutes; the **Crash** button in admin starts one right away.
-- **Profit guard**: when takings are more than 5% below what the same drinks would have cost at normal
-  prices, random crashes switch off by themselves. Tick *Random crashes* to turn them back on.
+- **Target result** (optional): how much the beurs may give away, or should earn, compared with selling the
+  same drinks at normal prices. With `-50` prices drift a little below normal (at most 8%) while there is
+  budget left; once the 50 euro is spent, random crashes are skipped and prices lean slightly up again.
+  Overview shows the target and what is left. Without a target, the old **profit guard** applies: more than
+  5% below normal prices switches random crashes off.
+- **Noise** (Overview): Off / Low / Medium / High. Small random price moves every round (about 1.5%, 3% or 6%)
+  and a livelier TV chart in between. Noise never touches fixed prices.
 - Fixed prices (e.g. a free keg at €0) ignore crashes.
 
 ## Settings (admin → Settings)
@@ -26,7 +31,7 @@
 | Price round | 120 s | How often the pay price changes |
 | Crash depth | 15 % | 100 % = all the way down to the minimum |
 | Crash length | 90 s | |
-| Profit guard | −5 % | Empty = off |
+| Target result | off | In euros vs normal prices: −50 = may give away €50, 20 = earn €20 extra |
 | Cash on the Kassa | off | |
 
 Per item (admin table): on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**, and the order (drag ⋮⋮ or ▲▼).

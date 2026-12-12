@@ -36,11 +36,13 @@
   .figures .label { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
   .figures .big { font-size: 46px; line-height: 1; }
   #pnlNote:empty { display: none; }
+  #noiseLevel { padding: 6px 8px; }
   .figures .sub { display: flex; flex-wrap: wrap; gap: 6px 28px; color: var(--muted); padding-bottom: 6px; }
   .figures .sub b { color: var(--text); font-size: 19px; margin-left: 4px; }
   .figures p { flex-basis: 100%; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 14px; padding: 2px 2px; }
-  .links .sp { flex: 1; }
+  .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 28px; font-size: 14px; }
+  .links > div { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+  .links .label { flex-basis: 100%; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
   .events { max-height: 260px; overflow: auto; font-size: 13px; margin-top: 8px; }
   .events div { padding: 4px 0; border-bottom: 1px solid var(--line); }
   details > summary { cursor: pointer; color: var(--muted); font-weight: 700; }
@@ -104,6 +106,7 @@
           <button class="btn danger big" id="crashBtn">Crash</button>
           <label class="toggle"><input type="checkbox" id="autoCrash"> Random crashes</label>
           <span class="muted" id="nextCrash"></span>
+          <label class="toggle" style="margin-left:14px">Noise <select id="noiseLevel"><option value="off">Off</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
           <span style="flex:1"></span>
           <span class="when" id="roundInfo"></span>
           <button class="btn" id="stopBtn">Close</button>
@@ -117,6 +120,7 @@
           <span>Sold <b class="num" id="kSold">0</b></span>
           <span>vs normal <b class="num" id="pEffect">€0,00</b> <span class="num" id="pEffectPct"></span></span>
           <span>Profit <b class="num" id="pProfit">€0,00</b></span>
+          <span id="tgtWrap" hidden>Target <b class="num" id="pTarget"></b> <span id="pRoom"></span></span>
         </div>
         <p class="down" id="pnlNote" style="margin:8px 0 0"></p>
       </section>
@@ -128,18 +132,13 @@
         </table>
       </section>
 
-      <div class="links">
-        <span id="healthMsg"></span>
-        <span class="muted" id="sellingWith"></span>
-        <span class="sp"></span>
-        <a href="/ticker" target="_blank">TV screen</a>
-        <a href="/pos" target="_blank">Kassa</a>
-        <span>Public link: <span id="pubMsg"></span></span>
-        <a href="#" onclick="download('summary'); return false">Summary CSV</a>
-        <a href="#" onclick="download('sales'); return false">Sales CSV</a>
-      </div>
+      <section class="block links">
+        <div><span class="label">Status</span><span id="healthMsg"></span><span class="muted" id="sellingWith"></span></div>
+        <div><span class="label">Screens</span><a href="/ticker" target="_blank">TV screen</a><a href="/pos" target="_blank">Kassa</a><span id="pubMsg"></span></div>
+        <div><span class="label">Download</span><a href="#" onclick="download('summary'); return false">Summary CSV</a><a href="#" onclick="download('sales'); return false">Sales CSV</a></div>
+      </section>
 
-      <details class="log"><summary>Log</summary><div class="events" id="events"></div></details>
+      <details class="block log"><summary>Log</summary><div class="events" id="events"></div></details>
     </div>
 
     <!-- ================= ITEMS ================= -->
@@ -190,7 +189,7 @@
           <label>Price round<span><input class="set num" id="setRound" inputmode="numeric"> sec</span></label>
           <label>Crash depth<span>−<input class="set num" id="setDepth" inputmode="decimal"> %</span></label>
           <label>Crash length<span><input class="set num" id="setCrashLen" inputmode="numeric"> sec</span></label>
-          <label>Profit guard<span>−<input class="set num" id="setGuard" inputmode="decimal" placeholder="off"> %</span></label>
+          <label>Target result<span>€<input class="set num" id="setTarget" inputmode="decimal" placeholder="off" title="-50 = the beurs may give away 50 euro tonight; 20 = earn 20 extra"></span></label>
           <label>Cash on the Kassa<span><input type="checkbox" class="set" id="setCash"></span></label>
           <span class="muted" id="setMsg"></span>
         </div>
@@ -271,6 +270,7 @@ $("crashBtn").onclick = () => {
   api("/api/admin/crash", { seconds: secs || undefined, depth: depth == null ? undefined : Math.min(depth, 100) / 100 }).then(tick);
 };
 $("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
+$("noiseLevel").onchange = (e) => api("/api/admin/noise", { level: e.target.value }).then(tick);
 $("stopBtn").onclick = async () => {
   if (!confirmClose()) return;
   $("stopBtn").disabled = true;
@@ -288,7 +288,7 @@ function confirmClose() {
   return false;
 }
 
-function num(v) { v = String(v).trim().replace("€", "").replace(",", "."); return v === "" ? null : (isNaN(+v) ? NaN : +v); }
+function num(v) { v = String(v).trim().replace("€", "").replace("−", "-").replace(",", ".").replace(/\s/g, ""); return v === "" ? null : (isNaN(+v) ? NaN : +v); }
 function flashInput(el, ok) { el.classList.remove("saved", "bad"); void el.offsetWidth; el.classList.add(ok ? "saved" : "bad"); if (ok) setTimeout(() => el.classList.remove("saved"), 1200); }
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -304,7 +304,7 @@ async function loadSettings() {
   try {
     const st = await (await fetch("/api/admin/settings", { headers: { "X-Admin-Pin": PIN } })).json();
     $("setRound").value = st.round_seconds; $("setDepth").value = st.crash_depth_pct; $("setCrashLen").value = st.crash_seconds;
-    $("setGuard").value = st.guard_pct == null ? "" : Math.abs(st.guard_pct);
+    $("setTarget").value = st.target == null ? "" : String(st.target).replace(".", ",");
     $("setCash").checked = !!st.till_cash;
   } catch (e) {}
 }
@@ -321,7 +321,7 @@ function renderSales(s) {
   $("zettleNote").hidden = !(sales.zettle_prices && !demo);
   const ways = demo ? ["demo (simulated sales)"] :
     [...(sales.till ? ["Kassa app"] : []), ...(sales.zettle_prices ? ["Zettle app"] : [])];
-  $("sellingWith").hidden = demo; $("sellingWith").innerHTML = `Selling: ${ways.length ? ways.join(" + ") : "Zettle app, normal prices"}`;
+  $("sellingWith").hidden = demo; $("sellingWith").textContent = ways.length ? ways.join(" + ") : "Zettle app, normal prices";
 }
 document.addEventListener("change", async (e) => {
   const el = e.target;
@@ -342,7 +342,7 @@ document.addEventListener("change", async (e) => {
     if (el.id === "setCash") body.till_cash = el.checked;
     if (el.id === "setRound") body.round_seconds = v; if (el.id === "setDepth") body.crash_depth_pct = v;
     if (el.id === "setCrashLen") body.crash_seconds = v;
-    if (el.id === "setGuard") { if (v == null) body.guard_off = true; else body.guard_pct = v; }
+    if (el.id === "setTarget") { if (v == null) body.target_off = true; else body.target = v; }
     try { if (Number.isNaN(v)) throw new Error("not a number"); await post("/api/admin/settings", body); flashInput(el, true); $("setMsg").textContent = "Saved"; }
     catch (err) { flashInput(el, false); $("setMsg").textContent = "Not saved: " + err.message; }
   }
@@ -488,6 +488,13 @@ function renderPnl(s) {
   $("pEffect").className = "num " + c; $("pEffect").textContent = signed(p.effect);
   $("pEffectPct").className = "num " + c; $("pEffectPct").textContent = `${p.effect_pct > 0 ? "+" : ""}${p.effect_pct.toFixed(1)}%`;
   $("pRev").textContent = eur(p.revenue); $("pProfit").textContent = eur(p.profit);
+  $("tgtWrap").hidden = p.target == null;
+  if (p.target != null) {
+    $("pTarget").textContent = signed(p.target);
+    const left = p.target_room;
+    $("pRoom").className = left > 0 ? "muted" : "down";
+    $("pRoom").textContent = left > 0 ? `(${eur(left)} left)` : "(reached)";
+  }
   $("pnlNote").textContent = p.guard_tripped ? `Below ${p.guard_pct}%: random crashes switched off.` : "";
 }
 function renderPrices(s) {
@@ -542,14 +549,16 @@ async function tick() {
   $("startBtn").hidden = s.running; $("stopBtn").hidden = !s.running;
   $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
   $("autoCrash").checked = s.auto_crash;
+  if (document.activeElement !== $("noiseLevel")) $("noiseLevel").value = s.noise_level || "off";
   $("nextCrash").textContent = s.running && s.next_auto_crash_in != null ? `next ~${fmtTime(s.next_auto_crash_in)}` : "";
   $("roundInfo").innerHTML = s.crash ? `Crash <b class="num">${fmtTime(s.crash_left)}</b>` :
     s.next_round_in != null ? `New prices <b class="num">${fmtTime(s.next_round_in)}</b>` : s.running ? "Live prices" : "";
   renderSales(s);
 
   const sy = s.sync || {}, demo = s.sales && s.sales.demo;
-  $("healthMsg").innerHTML = sy.ok ? `<span class="up">${esc(sy.message || "OK")}</span>`
-    : `<b class="down">${esc(sy.message || "Problem")}</b> · <a href="#settings">details</a>`;
+  // short status here; the full text is on the Settings tab (Connections)
+  $("healthMsg").innerHTML = sy.ok ? `<span class="up" title="${esc(sy.message || "")}">${demo ? "Demo" : "Zettle connected"}</span>`
+    : `<b class="down" title="${esc(sy.message || "")}">Zettle problem</b> <a href="#" onclick="showTab('settings'); return false">details</a>`;
   $("syncMsg").className = "msg " + (sy.ok ? "ok" : "bad");
   $("syncMsg").textContent = sy.message || "";
   $("syncTimes").innerHTML = demo ? "" :
@@ -558,8 +567,8 @@ async function tick() {
     (sy.errors && sy.errors.length ? `<br>Recent problems:<br>` + sy.errors.map(e => "· " + esc(e.text)).join("<br>") : "");
 
   const pub = s.public;
-  $("pubMsg").innerHTML = !pub ? 'off' :
-    pub.url ? `<a href="${esc(pub.url)}/ticker" target="_blank">${esc(pub.url.replace(/^https?:\/\//, ""))}</a>` : `${esc(pub.status)}…`;
+  $("pubMsg").innerHTML = !pub ? '<span class="muted">Public link off</span>' :
+    pub.url ? `<a href="${esc(pub.url)}/ticker" target="_blank">Public link</a>` : `<span class="muted">Public link ${esc(pub.status)}…</span>`;
 
   renderPnl(s); renderPrices(s);
   $("kSold").textContent = s.totals.sold.toFixed(0);

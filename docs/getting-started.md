@@ -49,7 +49,7 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 ## Changing things later
 
 - **Admin → Settings**: how the bar sells (Kassa app / Zettle app / demo), price round, crash depth and
-  length, profit guard, cash on the Kassa.
+  length, target result (e.g. −50 to give away €50), cash on the Kassa.
 - **Admin → Settings → Setup**: Zettle key, PINs, links (needs the admin PIN, only on the laptop itself).
 - Forgot the admin PIN? It's in the `.env` file in the program folder (`ADMIN_PIN=`).
 
