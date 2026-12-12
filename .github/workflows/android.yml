@@ -69,7 +69,9 @@ jobs:
         run: gradle assembleRelease --stacktrace
 
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk "BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk"
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "BOSS-Beurs-Kassa.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -91,3 +93,14 @@ jobs:
 
             Built from commit ${{ github.sha }}.
           files: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk
+
+      - name: Update latest APK link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kassa-latest
+          name: BOSS Beurs Kassa (latest)
+          make_latest: "false"
+          body: |
+            Direct download link for the newest **BOSS Beurs Kassa** APK (used by the README download button).
+            Currently points to `1.0.${{ github.run_number }}` (commit ${{ github.sha }}).
+          files: BOSS-Beurs-Kassa.apk

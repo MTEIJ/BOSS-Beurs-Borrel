@@ -8,7 +8,7 @@ Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 <p align="center">
   <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest/download/BOSS-Beurs.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-BOSS--Beurs.exe-7b1f2d?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases?q=kassa&expanded=true"><img alt="Tablet app" src="https://img.shields.io/badge/Tablet%20app-BOSS%20Beurs%20Kassa-3ddc84?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/download/kassa-latest/BOSS-Beurs-Kassa.apk"><img alt="Download for Android" src="https://img.shields.io/badge/Download-BOSS%20Beurs%20Kassa.apk-3ddc84?style=for-the-badge&logo=android&logoColor=white"></a>
 </p>
 <p align="center">
   <img alt="Latest version" src="https://img.shields.io/github/v/release/MTEIJ/BOSS-Beurs-Borrel?filter=beurs-v*&label=laptop%20program&color=f3c969">
