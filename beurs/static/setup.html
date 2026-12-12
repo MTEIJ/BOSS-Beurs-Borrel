@@ -9,7 +9,7 @@
 <style>
   body { overflow-y: auto; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 20px 20px 60px; }
-  h2 { font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin: 30px 0 10px; }
+  h2 { font-family: var(--sans); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 26px 0 8px; }
   p.lead { color: var(--muted); margin: 4px 0 18px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
   label { display: block; margin: 14px 0 6px; font-weight: 700; }
@@ -28,9 +28,9 @@
 </style>
 </head>
 <body>
-<header class="topbar"><img src="/static/logo.png" alt=""><h1>Beurs setup</h1><span class="sp"></span><a class="btn small ghost" href="/admin" id="toAdmin" hidden>← Admin</a></header>
+<header class="topbar"><img src="/static/logo-white.png" alt=""><h1>Beurs setup</h1><span class="sp"></span><a class="btn small ghost" href="/admin" id="toAdmin" hidden>Admin</a></header>
 <div class="wrap">
-  <p class="lead" id="lead">Fill this in once. You can change it later via <b>Admin → Settings → Setup</b>.</p>
+  <p class="lead" id="lead"></p>
   <div class="err hidden" id="problem"></div>
 
   <div id="lock" class="card hidden">
@@ -41,27 +41,26 @@
   </div>
 
   <form id="form" class="hidden" autocomplete="off">
-    <h2>1 · Zettle</h2>
+    <h2>Zettle</h2>
     <div class="card">
       <label>Zettle API key <small id="keySaved"></small></label>
       <input id="key" type="password" placeholder="paste the key here">
       <div class="help">Make one at <a href="https://my.zettle.com/apps/api-keys" target="_blank">my.zettle.com → API keys</a>.
         Tick <b>READ:PURCHASE</b>, <b>READ:PRODUCT</b> and, to update the prices in the normal Zettle app, <b>WRITE:PRODUCT</b>.</div>
-      <div class="help">No key yet? Leave it empty to try the beurs with made-up drinks (demo).
-        Whether you sell with the tablet till, the Zettle app or both is chosen later in <b>Admin → Settings</b>.</div>
+      <div class="help">Empty = demo.</div>
     </div>
 
-    <h2>2 · PINs</h2>
+    <h2>PINs</h2>
     <div class="card row2">
       <div><label>Admin PIN <small>for the committee</small></label><input class="pin" id="adminPin" inputmode="numeric"></div>
       <div><label>Till PIN <small>for the bartenders</small></label><input class="pin" id="tillPin" inputmode="numeric"></div>
-      <div class="help" style="grid-column:1/-1">Made up for you - change them if you like (4 digits or more). Write them down!</div>
+      <div class="help" style="grid-column:1/-1">4 to 12 digits. Write them down.</div>
     </div>
 
-    <h2>3 · Online links <small style="text-transform:none;letter-spacing:0;color:var(--muted)">(optional)</small></h2>
+    <h2>Online links</h2>
     <div class="card">
       <details id="links">
-        <summary>Show the screen on phones, and use the till over eduroam (Cloudflare)</summary>
+        <summary>Cloudflare</summary>
         <label>Public link <small>screens for everyone</small></label>
         <input id="pub" placeholder="boss-beurs.mteij.nl">
         <label>Cloudflare tunnel token <small id="tokSaved"></small></label>
@@ -77,10 +76,10 @@
     </div>
 
     <div class="err hidden" id="err"></div>
-    <button class="btn go big wide" id="save" type="submit">Save &amp; start the beurs 🚀</button>
+    <button class="btn go big wide" id="save" type="submit">Save &amp; start the beurs</button>
   </form>
 
-  <div id="starting" class="center hidden"><h2>Starting the beurs…</h2><p class="lead">This takes a few seconds.</p></div>
+  <div id="starting" class="center hidden"><h2>Starting the beurs…</h2></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -95,7 +94,6 @@ async function load() {
   if (d.locked) { show("lock", true); show("form", false); if (d.error) { $("problem").textContent = d.error; show("problem", true); } return; }
   show("lock", false); show("form", true);
   if (d.problem) { $("problem").textContent = d.problem; show("problem", true); }
-  if (d.first_time) $("lead").innerHTML = "Welcome! 🍻 Fill this in once and the beurs starts. You can change it later via <b>Admin → Settings → Setup</b>.";
   else $("toAdmin").hidden = false;
   $("keySaved").innerHTML = d.has_zettle_key ? '<span class="ok">✓ saved - leave empty to keep it</span>' : "";
   $("tokSaved").innerHTML = d.has_tunnel_token ? '<span class="ok">✓ saved - leave empty to keep it</span>' : "";
@@ -118,7 +116,7 @@ $("form").addEventListener("submit", async e => {
     try { sessionStorage.setItem("beursPin", body.admin_pin); } catch (e) {}
     show("form", false); show("starting", true); waitForBeurs();
   } catch (err) { $("err").textContent = err.message; show("err", true); }
-  $("save").disabled = false; $("save").textContent = "Save & start the beurs 🚀";
+  $("save").disabled = false; $("save").textContent = "Save & start the beurs";
 });
 async function waitForBeurs() {
   for (let i = 0; i < 120; i++) {

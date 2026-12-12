@@ -199,9 +199,9 @@ class MainActivity : ComponentActivity() {
         val html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <style>body{background:#12070a;color:#f6ecee;font-family:"Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
-            .b{max-width:560px;padding:24px}h1{font-family:Georgia,serif;margin:0 0 8px}input{width:100%;font-size:22px;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0d0507;color:#f6ecee;box-sizing:border-box}
-            button{margin-top:14px;font-size:20px;padding:14px 24px;border:0;border-radius:14px;background:#1f8f55;color:#fff;font-weight:800}button.n{background:#3a2329}
-            .e{color:#ffd3d9;background:rgba(255,77,94,.15);border:1px solid rgba(255,77,94,.6);border-radius:10px;padding:10px 12px;margin:12px 0}p{color:#b79aa1}</style></head><body><div class="b">
+            .b{max-width:560px;padding:24px}h1{font-family:Georgia,serif;margin:0 0 8px}input{width:100%;font-size:22px;padding:12px;border:1px solid rgba(255,255,255,.18);background:#0d0507;color:#f6ecee;box-sizing:border-box}
+            button{margin-top:14px;font-size:20px;padding:14px 24px;border:0;background:#1f8f55;color:#fff;font-weight:800}button.n{background:#3a2329}
+            .e{color:#ffd3d9;background:rgba(255,77,94,.15);border:1px solid rgba(255,77,94,.6);padding:10px 12px;margin:12px 0}p{color:#b79aa1}</style></head><body><div class="b">
             <h1>BOSS Beurs · Kassa</h1>
             ${if (error != null) "<div class='e'>${error.replace("<", "&lt;")}</div>" else ""}
             <p>Address of the beurs laptop: the private link from the setup page, or the laptop on the same Wi-Fi. For example <b>https://boss-kassa.mteij.nl</b> or <b>http://192.168.0.124:8000</b></p>

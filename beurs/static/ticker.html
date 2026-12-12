@@ -169,12 +169,19 @@
     .thead { gap: .7em; }
     .crash h2 { font-size: 4em; } .crash .left2 { font-size: 1.3em; } .crash .list { font-size: 1.1em; }
   }
+
+  /* flat BOSS look */
+  .grp { background: var(--boss); }
+  .crash { background: rgba(160,10,30,.96); }
+  @keyframes pulse { 50% { background: rgba(215,20,45,.97); } }
+  header { background: var(--boss); border-bottom: 0; }
+  .qr.show { background: var(--panel); }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand"><img src="/static/logo.png" alt="BOSS"><div><h1>BOSS Exchange</h1><div class="sub">Beurs Borrel · S.A. Astatine</div></div></div>
+    <div class="brand"><img src="/static/logo-white.png" alt="BOSS"><div><h1>BOSS Exchange</h1><div class="sub">Beurs Borrel · S.A. Astatine</div></div></div>
     <div class="index"><div class="lbl">BOSS INDEX</div><canvas id="idxChart"></canvas><div><span class="val num" id="idxVal">1000.0</span> <span class="chg num" id="idxChg"></span></div></div>
     <div><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></div>
     <div class="round"><div class="txt" id="roundText">&nbsp;</div><div class="bar"><i id="roundBar"></i></div></div>
@@ -210,7 +217,7 @@
     </section>
   </main>
 
-  <footer><div class="tag">LIVE</div><div class="tape"><div class="inner" id="tape"></div></div><button id="sound" title="Allow the crash siren">🔈 Sound</button></footer>
+  <footer><div class="tag">LIVE</div><div class="tape"><div class="inner" id="tape"></div></div><button id="sound" title="Allow the crash siren">Sound</button></footer>
 </div>
 
 <div class="closedmsg">Market closed · normal prices apply</div>
@@ -431,7 +438,7 @@ function flashRows(changed) {
 
 /* ---------- movers / header / tape ---------- */
 function badge(d, decimals = 1) {
-  if (d.fixed != null) return { cls: "badge num fix", text: d.fixed === 0 ? "★ FREE" : "■ FIXED" };
+  if (d.fixed != null) return { cls: "badge num fix", text: d.fixed === 0 ? "FREE" : "FIXED" };
   const ch = (d.price - d.base) / d.base * 100;
   return { cls: "badge num " + cls(ch), text: `${arrow(ch)} ${ch > 0 ? "+" : ""}${ch.toFixed(decimals).replace(".", ",")}%` };
 }
@@ -460,9 +467,9 @@ function renderHeader() {
 }
 function renderTape() {
   const items = S.drinks.map(d => { const ch = (d.price - d.base) / d.base * 100;
-    if (d.fixed != null) return `<span class="it"><b>${esc(d.symbol)}</b><span class="num">${eur(d.price)}</span> <span style="color:var(--gold)">${d.fixed === 0 ? "★ FREE" : "■ FIXED"}</span></span>`;
+    if (d.fixed != null) return `<span class="it"><b>${esc(d.symbol)}</b><span class="num">${eur(d.price)}</span> <span style="color:var(--gold)">${d.fixed === 0 ? "FREE" : "FIXED"}</span></span>`;
     return `<span class="it"><b>${esc(d.symbol)}</b><span class="num">${eur(d.price)}</span> <span class="${cls(ch)} num">${arrow(ch)} ${pct(ch)}</span></span>`; }).join("");
-  const ev = (S.events || []).filter(e => e.kind !== "sale").slice(0, 2).map(e => `<span class="it">📣 ${esc(e.text)}</span>`).join("");
+  const ev = (S.events || []).filter(e => e.kind !== "sale").slice(0, 2).map(e => `<span class="it">${esc(e.text)}</span>`).join("");
   const html = `<span class="it"><b>INDEX</b><span class="num">${S.index.value.toFixed(1)}</span></span>` + items + ev;
   const t = $("tape");
   if (t.dataset.html !== html) { t.dataset.html = html; t.innerHTML = html + html; t.style.setProperty("--dur", Math.max(30, S.drinks.length * 5) + "s"); }
@@ -492,7 +499,7 @@ function renderFeatured() {
   const d = featNow = pickFeatured(); if (!d) return;
   const ch = (d.price - d.base) / d.base * 100;
   $("fSym").textContent = d.symbol; $("fName").textContent = d.name; $("fPrice").textContent = eur(d.price);
-  if (d.fixed != null) { $("fChg").className = "chg num"; $("fChg").innerHTML = `<span class="badge fix">${d.fixed === 0 ? "★ FREE" : "■ FIXED PRICE"}</span>`; }
+  if (d.fixed != null) { $("fChg").className = "chg num"; $("fChg").innerHTML = `<span class="badge fix">${d.fixed === 0 ? "FREE" : "■ FIXED PRICE"}</span>`; }
   else { $("fChg").className = "chg num " + cls(ch); $("fChg").textContent = `${arrow(ch)} ${eur(d.price - d.base)} (${pct(ch)})`; }
   $("fOpen").textContent = eur(d.base); $("fHigh").textContent = eur(d.high); $("fLow").textContent = eur(d.low);
   const ind = d.indicative, dir = ind - d.price;

@@ -22,7 +22,7 @@
   .nav .back { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-weight: 800; font-size: 15px; }
   .nav .where { font-weight: 800; font-size: 18px; }
   .nav .home { color: var(--muted); font-weight: 700; }
-  .tile.folder { border-color: rgba(240,180,41,.45); background: linear-gradient(160deg, rgba(240,180,41,.14), var(--panel)); }
+  .tile.folder { border-color: rgba(240,180,41,.45); background: var(--panel); }
   .tile.folder .ph { font-size: 30px; }
   .tile.folder .pr { font-size: 15px; color: var(--muted); font-family: inherit; font-weight: 700; }
   .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line-2, rgba(255,255,255,.14)); background: var(--panel); color: var(--text); font-weight: 700; font-size: 15px; }
@@ -104,18 +104,39 @@
   .closedbar { background: rgba(243,201,105,.15); color: var(--gold); text-align: center; font-size: 13px; padding: 4px; display: none; }
   .closed .closedbar { display: block; }
   .offbar { background: rgba(255,77,94,.2); color: #ffd3d9; text-align: center; font-size: 14px; font-weight: 700; padding: 6px; }
+
+  /* ---------- dense list like a real till: name left, price right, lines between rows ---------- */
+  .grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0; padding: 0; }
+  .tile { display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 62px; background: transparent;
+          border: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .tile:active { transform: none; background: var(--boss); }
+  .tile img, .tile .ph { display: none; }
+  .tile .nm { flex: 1; min-height: 0; -webkit-line-clamp: 1; font-size: 17px; }
+  .tile .pr { font-size: 24px; }
+  .tile .cnt { position: static; order: -1; min-width: 30px; height: 30px; }
+  .tile .free { position: static; }
+  .tile.folder { background: var(--panel); border-color: var(--line); }
+  .tile.folder .pr { font-size: 15px; font-family: var(--sans); }
+  .tabs { padding: 8px 12px; }
+  .nav .back { border-color: var(--text); color: var(--text); }
+  .tab.on { background: var(--boss); color: #fff; border-color: var(--boss); }
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: 1fr; padding: 0 0 200px; }
+    .tile { min-height: 54px; padding: 0 12px; }
+    .tile .pr { font-size: 20px; }
+  }
 </style>
 </head>
 <body>
 <div id="login" class="login" hidden>
-  <div><img src="/static/logo.png" alt="BOSS"><h2>Kassa</h2>
+  <div><img src="/static/logo-white.png" alt="BOSS"><h2>Kassa</h2>
   <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
   <button class="btn go big" id="loginBtn">Open</button><p class="muted" id="loginErr"></p></div>
 </div>
 
 <div class="app" id="app" hidden>
   <header class="topbar">
-    <img src="/static/logo.png" alt=""><h1>Kassa</h1>
+    <img src="/static/logo-white.png" alt=""><h1>Kassa</h1>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span>
     <span class="rnd num" id="rnd"></span>
     <span class="sp"></span>
@@ -133,8 +154,8 @@
       <div class="lines" id="lines"></div>
       <div class="pay">
         <div class="tot"><span>Total</span><b id="total">€0,00</b></div>
-        <div class="btns"><button class="big card" id="payCard">💳 Pay by card</button><button class="big cash" id="payCash">💶 Cash</button></div>
-        <button class="big clear" id="clear">✕ Clear order</button>
+        <div class="btns"><button class="big card" id="payCard">Pay by card</button><button class="big cash" id="payCash">Cash</button></div>
+        <button class="big clear" id="clear">Clear order</button>
         <div class="recent" id="recent"></div>
       </div>
     </aside>
@@ -142,13 +163,13 @@
 </div>
 
 <div class="menu" id="menu">
-  <button data-a="reader">🔌 Card reader settings</button>
-  <button data-a="zlogin">🔑 Log in to Zettle</button>
-  <button data-a="zlogout">🚪 Log out of Zettle</button>
-  <button data-a="server">🖥️ Change laptop address</button>
-  <button data-a="fs">⛶ Full screen</button>
-  <button data-a="lock">🔒 Lock (ask PIN again)</button>
-  <button data-a="update" id="mUpdate" hidden>⬆️ Update app</button>
+  <button data-a="reader">Card reader settings</button>
+  <button data-a="zlogin">Log in to Zettle</button>
+  <button data-a="zlogout">Log out of Zettle</button>
+  <button data-a="server">Change laptop address</button>
+  <button data-a="fs">Full screen</button>
+  <button data-a="lock">Lock (ask PIN again)</button>
+  <button data-a="update" id="mUpdate" hidden>Update app</button>
   <div class="ver" id="mVer"></div>
 </div>
 
@@ -279,7 +300,7 @@ $("cartHead").onclick = () => setSheet(!$("app").classList.contains("cart-open")
 /* ---------- paying ---------- */
 function overlay(em, title, amt, text, btn) {
   $("ovAsk").hidden = true;
-  $("ov").classList.add("show"); $("ovEm").textContent = em; $("ovTitle").textContent = title; $("ovAmt").textContent = amt || "";
+  $("ov").classList.add("show"); $("ovEm").hidden = true; $("ovTitle").className = em === "✅" ? "up" : (em === "⚠️" || em === "❌") ? "down" : ""; $("ovTitle").textContent = title; $("ovAmt").textContent = amt || "";
   $("ovText").textContent = text || ""; $("ovBtn").hidden = !btn;
 }
 $("ovBtn").onclick = () => $("ov").classList.remove("show");
@@ -309,7 +330,7 @@ $("payCard").onclick = async () => {
   try {
     const shown = cartLines().reduce((a, l) => a + Math.round(l.d.price * 100) * l.qty, 0);
     const q = await quote();
-    if (q.total !== shown && !(await ask(`Prices just changed: ${cents(shown)} → ${cents(q.total)}`, `💳 Charge ${cents(q.total)}`))) {
+    if (q.total !== shown && !(await ask(`Prices just changed: ${cents(shown)} → ${cents(q.total)}`, `Charge ${cents(q.total)}`))) {
       post("/api/pos/cancel", { quote_id: q.id, reason: "price changed, not confirmed" }).catch(() => {});
       busy = false; render(); $("ov").classList.remove("show"); return;
     }
@@ -355,7 +376,7 @@ function renderTop() {
   $("rnd").textContent = S.crash ? `crash ${fmtTime(S.crash_left)}` : S.next_round_in != null ? `new prices in ${fmtTime(S.next_round_in)}` : "";
   if (APP) {
     const ok = Kassa.isLoggedIn(); $("zettle").hidden = false;
-    $("zettle").className = "chip " + (ok ? "ok" : "bad"); $("zettle").textContent = ok ? "💳 Zettle ready" : "🔑 Log in to Zettle";
+    $("zettle").className = "chip " + (ok ? "ok" : "bad"); $("zettle").textContent = ok ? "Zettle ready" : "Log in to Zettle";
   }
 }
 $("zettle").onclick = () => { if (APP && !Kassa.isLoggedIn()) Kassa.login(); else if (APP) Kassa.readerSettings(); };
@@ -372,7 +393,7 @@ $("menu").addEventListener("click", e => {
   if (a === "update" && APP) { if (cart.size || busy) alertBox("Finish or clear the current order first."); else Kassa.updateNow(); }
 });
 /* built-in updater (tablet app) */
-window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "⬆️ Update app to " + v; $("menuBtn").classList.add("has-update"); };
+window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "Update app to " + v; $("menuBtn").classList.add("has-update"); };
 window.kassaUpdating = (v) => overlay("⬆️", "Updating the app to " + v, "", "The app restarts in a moment. If it closes, open BOSS Beurs Kassa again.", true);
 window.kassaUpdateFailed = (e) => overlay("⚠️", "Update failed", "", String(e), true);
 if (APP) {
@@ -386,7 +407,7 @@ async function recent() {
     const res = await fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } });
     if (res.status === 401 || res.status === 429) { lock(res.status === 429 ? "Too many wrong PINs - wait 5 minutes, then try again" : "PIN changed - log in again"); return; }
     const r = await res.json();
-    $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "💳" : "💶"} ${esc(p.items)}</span><b class="num">${cents(p.total)}</b></div>`).join("");
+    $("recent").innerHTML = (r.payments || []).slice(0, 6).map(p => `<div><span>${new Date(p.t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} ${p.method === "card" ? "card" : "cash"} · ${esc(p.items)}</span><b class="num">${cents(p.total)}</b></div>`).join("");
   } catch (e) {}
 }
 

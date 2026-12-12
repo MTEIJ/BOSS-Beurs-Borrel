@@ -20,11 +20,11 @@
    - **Online links** (optional): see [online links](online-links.md).
 5. **Save & start**. The admin screen opens in your browser. Closed the browser by accident? The beurs keeps
    running; open `http://127.0.0.1:8000/admin` again.
-6. In admin, open **⚙️ Settings → How the bar sells** and tick what you use:
-   - **💳 Tablet till** (on by default): bartenders sell on the BOSS Beurs Kassa app.
-   - **📲 Update prices in Zettle**: the beurs prices go into your Zettle products, so the normal Zettle app
+6. In admin, open **Settings → How the bar sells** and tick what you use:
+   - **Tablet till** (on by default): bartenders sell on the BOSS Beurs Kassa app.
+   - **Update prices in Zettle**: the beurs prices go into your Zettle products, so the normal Zettle app
      can sell too. The Zettle app does **not** refresh by itself: refresh it by hand after every price round.
-   - Both at once is fine. **🎲 Demo** is for trying things out (the program restarts when you switch it).
+   - Both at once is fine. **Demo** is for trying things out (the program restarts when you switch it).
 
 Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you're set.
 
@@ -32,10 +32,10 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 
 | When | What |
 |---|---|
-| Before | Start `BOSS-Beurs.exe`. Check the **📋 Items** tab in admin: tick off what you don't sell tonight, drag them in the order you like (the till uses the same order and folders). |
+| Before | Start `BOSS-Beurs.exe`. Check the **Drinks** tab in admin: tick off what you don't sell tonight, drag them in the order you like (the till uses the same order and folders). |
 | Before | Free keg? Type `0` in **Fixed €** for that drink. |
-| Doors open | **Open market**. Open the 📺 TV ticker, press F11, click **Sound** once (for the crash siren). |
-| During | Prices change every 2 minutes. Random crashes happen by themselves; the 💥 **Crash** button starts one right away. |
+| Doors open | **Open**. Open the TV screen, press F11, click **Sound** once (for the crash siren). |
+| During | Prices change every 2 minutes. Random crashes happen by themselves; the **Crash** button starts one right away. |
 | During | The tablet shows the same prices as the TV. A changed price during an order? The till asks before charging. |
 | End | **Close market**, then **Stop BOSS Beurs** (tray icon, or the button at the bottom of admin). Prices go back to normal; the evening is saved as CSV in `data/exports`. |
 | Oops | Laptop crashed mid-borrel? Start the program again: it puts the normal Zettle prices back first. Double-clicking the exe while it's running just opens admin. |
@@ -48,9 +48,9 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 
 ## Changing things later
 
-- **Admin → ⚙️ Settings**: how the bar sells (tablet till / Zettle app / demo), price round, crash depth and
+- **Admin → Settings**: how the bar sells (tablet till / Zettle app / demo), price round, crash depth and
   length, profit guard, cash on the till.
-- **Admin → ⚙️ Settings → Setup**: Zettle key, PINs, links (needs the admin PIN, only on the laptop itself).
+- **Admin → Settings → Setup**: Zettle key, PINs, links (needs the admin PIN, only on the laptop itself).
 - Forgot the admin PIN? It's in the `.env` file in the program folder (`ADMIN_PIN=`).
 
 ## Something's wrong

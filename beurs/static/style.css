@@ -1,3 +1,5 @@
+@font-face { font-family: "BOSS Serif"; font-weight: 700; font-style: normal; font-display: swap;
+             src: url("/static/fonts/source-serif-4-bold.woff2") format("woff2"); }
 :root {
   --boss: #7b1f2d;          /* BOSS burgundy */
   --boss-dark: #4a1019;
@@ -10,13 +12,13 @@
   --up: #2fd47a;
   --down: #ff4d5e;
   --gold: #f3c969;
-  --serif: "Georgia", "Times New Roman", serif;
+  --serif: "BOSS Serif", Georgia, serif;          /* the one display font: titles and prices */
   --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --mono: "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", Menlo, monospace;
+  --mono: var(--serif);                            /* prices use the display font too */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
-.num { font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.num { font-family: var(--serif); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .flat { color: var(--muted); }
@@ -71,3 +73,12 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--up); verti
 .login input:not([type=checkbox]) { display: block; width: 240px; margin: 16px auto; font-size: 26px; text-align: center; letter-spacing: .3em; }
 .login .btn { width: 240px; }
 .login .hint { max-width: 300px; margin: 14px auto 0; }
+
+/* ---------- BOSS look: flat colour blocks, hard edges, no shadows or gradients ---------- */
+*, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; }
+h1, h2, h3 { font-family: var(--serif); }
+.block { border: 0; border-left: 4px solid var(--boss); }
+.block > h2, .block-title { font-family: var(--sans); }
+.pill { letter-spacing: .06em; }
+.topbar { border-bottom: 0; }
+.topbar img { height: 30px; }

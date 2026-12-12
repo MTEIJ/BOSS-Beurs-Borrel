@@ -19,7 +19,7 @@
   prices, random crashes switch off by themselves. Tick *Random crashes* to turn them back on.
 - Fixed prices (e.g. a free keg at €0) ignore crashes.
 
-## Settings (admin → ⚙️ Settings)
+## Settings (admin → Settings)
 
 | Setting | Default | |
 |---|---|---|
@@ -32,15 +32,15 @@
 Per item (admin table): on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**, and the order (drag ⋮⋮ or ▲▼).
 Saved in `data/items.json` and `data/settings.json`.
 
-## How the bar sells (admin → ⚙️ Settings)
+## How the bar sells (admin → Settings)
 
 Tick any combination; the tablet till and the Zettle app can be used side by side.
 
 | Option | What happens | API key needs |
 |---|---|---|
-| **💳 Tablet till** | Bartenders sell on the BOSS Beurs Kassa app at the live price. Switches at once. | READ:PURCHASE, READ:PRODUCT |
-| **📲 Update prices in Zettle** | Prices are pushed into Zettle every round, so the normal Zettle app sells at beurs prices too. The Zettle app needs a **manual refresh** to show them. Only while the market is closed. | + WRITE:PRODUCT |
-| **🎲 Demo** | Made-up drinks and fake sales, no Zettle. The program restarts when you switch it. | - |
+| **Tablet till** | Bartenders sell on the BOSS Beurs Kassa app at the live price. Switches at once. | READ:PURCHASE, READ:PRODUCT |
+| **Update prices in Zettle** | Prices are pushed into Zettle every round, so the normal Zettle app sells at beurs prices too. The Zettle app needs a **manual refresh** to show them. Only while the market is closed. | + WRITE:PRODUCT |
+| **Demo** | Made-up drinks and fake sales, no Zettle. The program restarts when you switch it. | - |
 
 Sales made in the normal Zettle app are always read from Zettle. Saved in `data/settings.json` (older
 setups with `BEURS_MODE` in `.env` are picked up automatically).
