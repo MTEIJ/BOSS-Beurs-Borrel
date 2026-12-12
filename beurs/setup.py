@@ -94,10 +94,8 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
         if body.mode not in MODES:
             raise HTTPException(400, "Pick a mode")
         for label, pin in (("Admin PIN", body.admin_pin), ("Till PIN", body.till_pin)):
-            if not re.fullmatch(r"\d{6,12}", pin.strip()):
-                raise HTTPException(400, f"{label}: 6 to 12 digits")
-        if body.admin_pin.strip() == body.till_pin.strip():
-            raise HTTPException(400, "Admin PIN and till PIN must be different")
+            if not re.fullmatch(r"\d{4,12}", pin.strip()):
+                raise HTTPException(400, f"{label}: 4 to 12 digits")
         key = body.zettle_api_key.strip() or env.get("ZETTLE_API_KEY", "")
         if body.mode != "demo":
             if not key:

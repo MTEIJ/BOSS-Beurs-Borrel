@@ -15,7 +15,7 @@ Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link
 
 | # | Finding | Risk | Fix |
 |---|---|---|---|
-| 1 | Admin and till used one 4-digit PIN; no limit on attempts | Anyone on the Wi-Fi could guess it and e.g. make everything free or crash the market | Separate **till PIN** (can only sell) and **admin PIN** (everything); setup generates 6-digit PINs; warnings for short/weak PINs; **lockout** after 5 wrong attempts per device (5 min); constant-time PIN check; wrong attempts are logged |
+| 1 | Admin and till used one 4-digit PIN; no limit on attempts | Anyone on the Wi-Fi could guess it and e.g. make everything free or crash the market | Separate **till PIN** (can only sell) and **admin PIN** (everything); setup suggests random 6-digit PINs; **lockout** after 5 wrong attempts per device (5 min); constant-time PIN check; wrong attempts are logged |
 | 2 | Revenue, margin, profit and hidden items readable on the network without a PIN (`/api/state`) | Financial figures visible to anyone on the Wi-Fi | Only with the admin PIN; everyone else (TV, till, phones) gets the public view |
 | 3 | PIN in the URL for CSV downloads | PIN ends up in browser history / logs | PIN only in a request header; download via the page |
 | 4 | Automatic API documentation (`/docs`) listed every admin endpoint | Makes attacks easier | Switched off |
@@ -36,7 +36,7 @@ Tests for these are in `tests/test_security.py`.
    Instead, admin and till go through the Cloudflare tunnel on a **private link** (HTTPS), behind a
    **Cloudflare Access** login. Port 8000 is then only open on the laptop itself. Set-up, once, *in this
    order* (see "Private link on eduroam" below).
-2. **PINs.** Admin PIN ≥ 6 digits, only for the BOSS members running the beurs. Bartenders get the
+2. **PINs.** A separate admin PIN, only for the BOSS members running the beurs. Bartenders get the
    **till PIN** only. Change both after a borrel if someone outside BOSS saw them. Lock the tablet
    (⋮ → Lock) and the laptop when unattended.
 3. **Zettle API key:** with the till app, use a key with only **READ:PURCHASE + READ:PRODUCT**

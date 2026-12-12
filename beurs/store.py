@@ -28,7 +28,7 @@ log = logging.getLogger("beurs")
 ENV_KEYS = {   # key -> explanation written above it in .env
     "BEURS_MODE": "demo (no Zettle), zettle-read (tablet app does the payments), or zettle-write (prices pushed to Zettle)",
     "ZETTLE_API_KEY": "Zettle API key (my.zettle.com > Integrations > API keys)",
-    "ADMIN_PIN": "Full control (admin page). At least 6 digits.",
+    "ADMIN_PIN": "Full control (admin page).",
     "TILL_PIN": "Bar tablet: can only sell.",
     "PUBLIC_HOSTNAME": "Public screen link, e.g. boss-beurs.mteij.nl (Cloudflare route -> http://127.0.0.1:8001)",
     "CLOUDFLARE_TUNNEL_TOKEN": "Cloudflare tunnel token (Zero Trust > Networks > Tunnels)",

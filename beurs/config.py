@@ -230,13 +230,8 @@ def validate(cfg: Config) -> None:
     has_cf_token = bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN"))
     if cfg.tunnel.provider == "cloudflare" and has_cf_token and not cfg.tunnel.cloudflare_hostname:
         cfg.warnings.append("Cloudflare token found but no public link (PUBLIC_HOSTNAME) - fill it in on the setup page so the link and QR code can be shown.")
-    weak = {"", "0000", "1111", "1234", "4321", "0123", "123456", "000000"}
-    if str(cfg.server.admin_pin) in weak or len(str(cfg.server.admin_pin)) < 6:
-        cfg.warnings.append("Admin PIN is short or easy to guess - use at least 6 digits (setup page / ADMIN_PIN in .env).")
     if not cfg.server.till_pin:
         cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set a till PIN on the setup page so the tablet can't change prices.")
-    elif str(cfg.server.till_pin) == str(cfg.server.admin_pin):
-        cfg.warnings.append("The till PIN is the same as the admin PIN - make them different.")
     if cfg.server.private_hostname and not (cfg.server.access_team and cfg.server.access_aud):
         cfg.warnings.append("A private link is set but Cloudflare Access is not (ACCESS_TEAM / ACCESS_AUD): "
                             "the private link will refuse everything until it is protected.")
