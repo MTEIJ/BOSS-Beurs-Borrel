@@ -132,6 +132,9 @@ def add_security_headers(app: FastAPI) -> None:
             resp.headers.setdefault(k, v)
         if request.url.path.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-store")
+        elif request.url.path.endswith((".css", ".js", ".html")) or "." not in request.url.path.rsplit("/", 1)[-1]:
+            # pages and styles: always ask the laptop, so Cloudflare / the browser never keep an old version
+            resp.headers.setdefault("Cache-Control", "no-cache")
         return resp
 
 
