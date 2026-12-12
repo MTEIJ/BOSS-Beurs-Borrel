@@ -464,6 +464,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def full_state(history: bool = True, include_hidden: bool = False) -> dict:
         snap = market.snapshot(include_history=history, include_hidden=include_hidden)
         snap["mode"] = cfg.mode
+        snap["till_cash"] = bool(cfg.server.till_cash)
         snap["sync"] = status()
         snap["public"] = state["tunnel"].info() if state["tunnel"] else None
         return snap
@@ -573,6 +574,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             return {"ok": True, "already": True, "quote": q}      # same result sent twice: book once
         if body.method not in ("card", "cash"):
             raise HTTPException(400, "method must be card or cash")
+        if body.method == "cash" and not cfg.server.till_cash:
+            raise HTTPException(400, "Cash is switched off (server.till_cash in config.yaml)")
         if body.method == "card" and body.amount is not None and body.amount != q["total"]:
             log.warning("Card amount %s differs from quote total %s (%s)", body.amount, q["total"], q["id"])
         ref = body.zettle_reference or q["id"]

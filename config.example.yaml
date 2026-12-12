@@ -16,6 +16,7 @@ server:
   public_port: 8001    # read-only screens (/ticker, /bar) - this one goes through the tunnel
   admin_pin: "1234"    # CHANGE THIS - at least 6 digits; full control (/admin)
   till_pin: ""         # PIN for the bar tablet: can only sell (/pos), not change prices; empty = admin PIN
+  till_cash: false     # true = show a Cash button on the till; false = card only
   # Everything on eduroam / a shared network: admin + till via a private link through the tunnel,
   # protected by Cloudflare Access (see SECURITY.md). When set, port 8000 is only open on this laptop itself.
   private_hostname: ""   # e.g. boss-kassa.mteij.nl  (Cloudflare route -> http://127.0.0.1:8000)

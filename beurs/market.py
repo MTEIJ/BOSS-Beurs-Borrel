@@ -461,6 +461,7 @@ class Market:
                 "hidden": did in self.hidden,
                 "fixed": s.fixed,
                 "category": d.category or "Other",
+                "folder": d.category,          # till folder; empty = loose tile on the home screen
                 "high": s.high,
                 "low": s.low,
                 "previous": s.previous,

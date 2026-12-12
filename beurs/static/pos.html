@@ -22,6 +22,13 @@
   main { display: grid; grid-template-columns: 1fr 390px; min-height: 0; }
   .shop { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
   .tabs { display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .nav { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+  .nav .back { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-weight: 800; font-size: 15px; }
+  .nav .where { font-weight: 800; font-size: 18px; }
+  .nav .home { color: var(--muted); font-weight: 700; }
+  .tile.folder { border-color: rgba(240,180,41,.45); background: linear-gradient(160deg, rgba(240,180,41,.14), var(--panel)); }
+  .tile.folder .ph { font-size: 30px; }
+  .tile.folder .pr { font-size: 15px; color: var(--muted); font-family: inherit; font-weight: 700; }
   .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line-2, rgba(255,255,255,.14)); background: var(--panel); color: var(--text); font-weight: 700; font-size: 15px; }
   .tab.on { background: var(--gold); color: #1a0d00; border-color: var(--gold); }
   .grid { overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
@@ -125,7 +132,7 @@ const cents = (c) => eur(c / 100);
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const APP = !!(window.Kassa && Kassa.isApp && Kassa.isApp());
 const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { localStorage.removeItem(k); } catch (e) {} } };
-let PIN = store.get("beursPosPin", ""), S = null, tab = "All", cart = new Map(), busy = false, gridKey = "";
+let PIN = store.get("beursPosPin", ""), S = null, tab = null, cart = new Map(), busy = false, gridKey = "";
 
 /* ---------- PIN ---------- */
 async function post(path, body) {
@@ -145,24 +152,54 @@ async function unlock() {
 $("loginBtn").onclick = unlock; $("pin").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
 
 /* ---------- items ---------- */
-function cats() { const c = []; S.drinks.forEach(d => { if (!c.includes(d.category)) c.push(d.category); }); return c; }
-function renderTabs() {
-  const list = ["All", ...cats()]; if (!list.includes(tab)) tab = "All";
-  const key = list.join("|") + tab;
-  if ($("tabs").dataset.key === key) return; $("tabs").dataset.key = key;
-  $("tabs").innerHTML = list.map(c => `<button class="tab ${c === tab ? "on" : ""}" data-tab="${esc(c)}">${esc(c)}</button>`).join("");
+/* Folders like the Zettle app: the home screen shows folders and loose items in the admin order;
+   tapping a folder opens it. Items without a category are loose tiles on the home screen. */
+const folderOf = d => d.folder || "";
+function homeEntries() {
+  const out = [], seen = new Set();
+  S.drinks.forEach(d => {
+    const f = folderOf(d);
+    if (!f) out.push({ item: d });
+    else if (!seen.has(f)) { seen.add(f); out.push({ folder: f, items: S.drinks.filter(x => folderOf(x) === f) }); }
+  });
+  return out;
 }
-$("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) { tab = b.dataset.tab; renderTabs(); render(); } });
-function renderGrid() {
-  const list = S.drinks.filter(d => tab === "All" || d.category === tab);
-  const key = tab + ":" + list.map(d => d.id).join();
-  if (key !== gridKey) {
-    gridKey = key;
-    $("grid").innerHTML = list.map(d => `<button class="tile" data-id="${d.id}">
+function renderTabs() {      // the bar above the grid: back button + folder name
+  if (tab && !S.drinks.some(d => folderOf(d) === tab)) tab = null;
+  const key = tab || "";
+  if ($("tabs").dataset.key === key) return; $("tabs").dataset.key = key;
+  $("tabs").innerHTML = tab ? `<div class="nav"><button class="back" id="back">‹ Back</button><span class="where">${esc(tab)}</span></div>`
+                            : `<div class="nav"><span class="home">All drinks</span></div>`;
+}
+$("tabs").addEventListener("click", e => { if (e.target.closest("#back")) { tab = null; renderTabs(); render(); } });
+function itemTile(d) {
+  return `<button class="tile" data-id="${d.id}">
       ${d.image ? `<img src="${d.image}" alt="" loading="lazy">` : `<span class="ph">${esc(d.symbol.slice(0, 2))}</span>`}
       <span class="nm">${esc(d.name)}</span><span class="pr"><span data-p></span><span class="tr" data-t></span></span>
-      <span class="cnt" data-c></span>${d.fixed === 0 ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+      <span class="cnt" data-c></span>${d.fixed === 0 ? '<span class="free">FREE</span>' : ""}</button>`;
+}
+function folderTile(e) {
+  const img = e.items.find(d => d.image);
+  return `<button class="tile folder" data-folder="${esc(e.folder)}">
+    ${img ? `<img src="${img.image}" alt="" loading="lazy">` : `<span class="ph">▤</span>`}
+    <span class="nm">${esc(e.folder)}</span><span class="pr">${e.items.length} item${e.items.length === 1 ? "" : "s"} ›</span>
+    <span class="cnt" data-c></span></button>`;
+}
+function renderGrid() {
+  const entries = tab ? S.drinks.filter(d => folderOf(d) === tab).map(d => ({ item: d })) : homeEntries();
+  const list = entries.filter(e => e.item).map(e => e.item);
+  const key = (tab || "") + ":" + entries.map(e => e.item ? e.item.id : "f:" + e.folder + ":" + e.items.length).join();
+  if (key !== gridKey) {
+    gridKey = key;
+    $("grid").innerHTML = entries.map(e => e.item ? itemTile(e.item) : folderTile(e)).join("");
+    $("grid").scrollTop = 0;
   }
+  // folder tiles: show how many of its drinks are in the cart
+  entries.filter(e => e.folder).forEach(e => {
+    const t = [...$("grid").querySelectorAll(".tile.folder")].find(x => x.dataset.folder === e.folder); if (!t) return;
+    const n = e.items.reduce((a, d) => a + (cart.get(d.id) || 0), 0);
+    t.classList.toggle("in", n > 0); t.querySelector("[data-c]").textContent = n;
+  });
   list.forEach(d => {
     const t = $("grid").querySelector(`[data-id="${d.id}"]`); if (!t) return;
     t.querySelector("[data-p]").textContent = eur(d.price);
@@ -170,7 +207,9 @@ function renderGrid() {
     const n = cart.get(d.id) || 0; t.classList.toggle("in", n > 0); t.querySelector("[data-c]").textContent = n;
   });
 }
-$("grid").addEventListener("click", e => { const t = e.target.closest(".tile"); if (!t || busy) return; cart.set(t.dataset.id, (cart.get(t.dataset.id) || 0) + 1); render(); });
+$("grid").addEventListener("click", e => {
+  const f = e.target.closest(".tile.folder"); if (f) { tab = f.dataset.folder; renderTabs(); render(); return; }
+  const t = e.target.closest(".tile"); if (!t || busy) return; cart.set(t.dataset.id, (cart.get(t.dataset.id) || 0) + 1); render(); });
 
 /* ---------- cart ---------- */
 function cartLines() {
@@ -187,6 +226,7 @@ function renderCart() {
       <div class="qty"><button data-q="-1" data-id="${l.d.id}">−</button><b>${l.qty}</b><button data-q="1" data-id="${l.d.id}">+</button></div>
       <div class="lt">${eur(l.d.price * l.qty)}</div></div>`).join("") : `<div class="empty">Tap a drink to add it</div>`;
   $("payCard").disabled = !lines.length || busy || !APP; $("payCash").disabled = !lines.length || busy;
+  $("payCash").hidden = !(S && S.till_cash); $("payCard").parentElement.style.gridTemplateColumns = $("payCash").hidden ? "1fr" : "";
   $("payCard").title = APP ? "" : "Card payments only work in the BOSS Beurs Kassa app on the tablet";
 }
 $("lines").addEventListener("click", e => {

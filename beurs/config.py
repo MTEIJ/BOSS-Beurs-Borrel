@@ -98,6 +98,7 @@ class ServerConfig:
     public_port: int = 8001
     admin_pin: str = "1234"
     till_pin: str = ""        # PIN for the tablet till only (no admin rights); empty = admin PIN
+    till_cash: bool = False   # show a Cash button on the till (off: card only)
     # Private link for admin + till through the Cloudflare tunnel (e.g. boss-kassa.mteij.nl), for
     # networks like eduroam. Must be protected with Cloudflare Access (access_team + access_aud).
     private_hostname: str = ""

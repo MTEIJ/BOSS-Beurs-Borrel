@@ -120,6 +120,7 @@ def test_categories_from_zettle_and_own_groups(tmp_path):
 
 def test_till_quote_card_cash_and_cancel(tmp_path):
     cfg, fake, main, public = make("zettle-read", tmp_path)
+    cfg.server.till_cash = True
     pin = {"X-Admin-Pin": "1234"}
     with TestClient(main) as c:
         items = {d["name"]: d for d in c.get("/api/state").json()["drinks"]}
@@ -182,3 +183,22 @@ def test_item_order_is_saved_and_restored(tmp_path):
     cfg2, fake2, main2, public2 = make("zettle-read", tmp_path)
     with TestClient(main2) as c:
         assert [d["id"] for d in c.get("/api/state").json()["drinks"]] == new
+
+
+def test_cash_is_off_by_default(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        st = c.get("/api/state").json()
+        assert st["till_cash"] is False
+        bier = st["drinks"][0]["id"]
+        q = c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": bier, "qty": 1}]}).json()
+        r = c.post("/api/pos/complete", headers=pin, json={"quote_id": q["id"], "method": "cash"})
+        assert r.status_code == 400 and "Cash" in r.text
+
+
+def test_till_folders_follow_categories(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    with TestClient(main) as c:
+        d = c.get("/api/state").json()["drinks"][0]
+        assert "folder" in d and d["category"] == (d["folder"] or "Other")

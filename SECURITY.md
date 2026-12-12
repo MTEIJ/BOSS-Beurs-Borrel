@@ -90,7 +90,8 @@ privacy statement lists service providers. Keep the CSV exports like other bar a
   mode on a network of your own. With the private link everything is HTTPS.
 - If the internet or Cloudflare is down during a borrel, the till can't reach the laptop (card payments
   wouldn't work then either).
-- Someone with the till PIN can book fake **cash** sales; this only affects the statistics, not money.
+- Cash is off by default (`server.till_cash: false`), so the till can't book cash sales. If you switch it on,
+  someone with the till PIN could book fake cash sales; that only affects the statistics, not money.
   Card payments always go through Zettle and can be reconciled.
 - `start.bat` downloads the latest `uv` and `cloudflared` from GitHub (HTTPS) without pinned versions or
   checksums; Python packages are not pinned. Pinning is a possible next step.
