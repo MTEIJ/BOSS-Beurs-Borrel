@@ -453,8 +453,9 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     # ------------------------------------------------------------------ pages
     @app.get("/")
-    def index():
-        return RedirectResponse("/ticker")
+    def index(request: Request):
+        # the private link (boss-kassa) is for running the beurs: open the admin page there
+        return RedirectResponse("/admin" if via_tunnel(request) else "/ticker")
 
     for page in ("ticker", "admin", "pos"):
         app.add_api_route(f"/{page}", (lambda p=page: FileResponse(STATIC / f"{p}.html")), methods=["GET"])

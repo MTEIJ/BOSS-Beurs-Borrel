@@ -128,3 +128,16 @@ def test_lockout_is_per_real_visitor_behind_the_tunnel(tmp_path, monkeypatch):
             last = c.post("/api/admin/start", headers={**a, "X-Admin-Pin": f"00{i}"}).status_code
         assert last == 429
         assert c.post("/api/pos/quote", headers={**b, "X-Admin-Pin": "7777"}, json={"lines": []}).status_code != 429
+
+
+def test_private_link_root_opens_admin(tmp_path, monkeypatch):
+    from beurs.app import access_verifier
+    key = _keys()
+    _fake_jwks(monkeypatch, key)
+    cfg, main, public = setup(tmp_path)
+    main.state.verify_access = access_verifier("boss", "AUD1")
+    hdr = {"CF-Connecting-IP": "203.0.113.5", "Cf-Access-Jwt-Assertion": _token(key)}
+    with TestClient(main, client=TUNNEL) as c:
+        assert c.get("/", headers=hdr, follow_redirects=False).headers["location"] == "/admin"
+    with TestClient(main) as c:
+        assert c.get("/", follow_redirects=False).headers["location"] == "/ticker"
