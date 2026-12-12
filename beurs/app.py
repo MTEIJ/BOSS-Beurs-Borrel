@@ -87,6 +87,10 @@ class SettingsIn(BaseModel):
     guard_off: bool = False
 
 
+class OrderIn(BaseModel):
+    ids: list[str]
+
+
 SETTINGS_HEADER = """# BOSS Beurs Borrel - your own min / max / cost per item (overrides the defaults).
 # Managed from /admin; you can also edit it here. Format:  name ; min ; max ; cost ; category
 # Leave a value empty to use the default. Use a comma or a dot for decimals.
@@ -166,6 +170,43 @@ def save_hidden(market: Market, path: Path) -> None:
     names = sorted(keep | {(s.cfg.zettle_name or s.cfg.name) for k, s in market.drinks.items() if k in market.hidden},
                    key=str.casefold)
     path.write_text(HIDDEN_HEADER + "".join(n + "\n" for n in names), encoding="utf-8")
+
+
+ORDER_HEADER = """# BOSS Beurs Borrel - manual display order (one item name per line).
+# Managed from /admin; items not listed here appear at the end.
+"""
+
+
+def _norm_name(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def apply_order(market: Market, path: Path) -> None:
+    if not path.exists():
+        return
+    by_key = {_key(s.cfg): k for k, s in market.drinks.items()}
+    ordered_ids: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        did = by_key.get(_norm_name(line))
+        if did:
+            ordered_ids.append(did)
+    if ordered_ids:
+        market.set_order(ordered_ids)
+
+
+def save_order(market: Market, path: Path) -> None:
+    current_keys = {_key(s.cfg) for s in market.drinks.values()}
+    extra: list[str] = []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if _norm_name(line) not in current_keys:
+                extra.append(line.strip())
+    names = [(s.cfg.zettle_name or s.cfg.name) for s in market.drinks.values()] + extra
+    path.write_text(ORDER_HEADER + "".join(n + "\n" for n in names), encoding="utf-8")
 
 
 PRIVATE_FIELDS = ("revenue", "margin", "cost", "normal_revenue", "effect")
@@ -262,6 +303,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     market = Market(cfg)
     hidden_file = cfg.base_dir / "hidden_items.txt"
     settings_file = cfg.base_dir / "item_settings.txt"
+    order_file = cfg.base_dir / "item_order.txt"
     defaults: dict = {}     # item id -> limits before manual changes (to know what was overridden)
 
     def remember_defaults():
@@ -310,6 +352,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             remember_defaults()
             apply_hidden(market, hidden_file)
             apply_item_settings(market, settings_file)
+            apply_order(market, order_file)
             state["sim"] = DemoSimulator(market)
         else:
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
@@ -319,6 +362,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             remember_defaults()
             apply_hidden(market, hidden_file)
             apply_item_settings(market, settings_file)
+            apply_order(market, order_file)
             state["bridge"] = bridge
         task = asyncio.create_task(loop())
         if enable_tunnel:
@@ -585,6 +629,12 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         await push_current()            # write mode: a hidden item goes back to its normal price
         return {"ok": True, "hidden": len(market.hidden)}
 
+    @app.post("/api/admin/order", dependencies=[Depends(require_pin)])
+    def reorder_items(body: OrderIn):
+        market.set_order(body.ids)
+        save_order(market, order_file)
+        return {"ok": True}
+
     @app.get("/api/admin/info", dependencies=[Depends(require_pin)])
     def admin_info():
         bridge = state["bridge"]
@@ -609,6 +659,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         remember_defaults()
         apply_hidden(market, hidden_file)
         apply_item_settings(market, settings_file)
+        apply_order(market, order_file)
         return {"ok": True, "items": len(items), "skipped": bridge.skipped}
 
     @app.post("/api/admin/start", dependencies=[Depends(require_pin)])

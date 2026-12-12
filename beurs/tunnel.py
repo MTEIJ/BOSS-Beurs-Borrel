@@ -215,7 +215,7 @@ class CloudflareTunnel(PinggyTunnel):
     * token + hostname (named tunnel, set up once in the Cloudflare dashboard):
         TUNNEL_TOKEN=<TOKEN> cloudflared tunnel --no-autoupdate run
       -> fixed https://<hostname>; the public hostname in the dashboard must point
-         to http://localhost:<public_port>.
+         to http://127.0.0.1:<public_port>.
     * no token (quick tunnel):
         cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<public_port>
       -> https://<random>.trycloudflare.com, new link on every start.

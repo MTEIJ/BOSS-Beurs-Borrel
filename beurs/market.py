@@ -109,6 +109,19 @@ class Market:
         self.index_ticks.clear()
         self.hidden = set()
 
+    def set_order(self, drink_ids: list[str]) -> None:
+        """Reorder items according to `drink_ids` (unknown ids ignored; unlisted items stay at the end)."""
+        seen = set()
+        ordered: dict[str, DrinkState] = {}
+        for did in drink_ids:
+            if did in self.drinks and did not in seen:
+                ordered[did] = self.drinks[did]
+                seen.add(did)
+        for did, state in self.drinks.items():
+            if did not in seen:
+                ordered[did] = state
+        self.drinks = ordered
+
     # ------------------------------------------------------------------ helpers
     def _round(self, d: DrinkConfig, x: float) -> float:
         step = self.m.price_step

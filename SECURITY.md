@@ -60,7 +60,7 @@ Tests for these are in `tests/test_security.py`.
 2. Copy the application's **Application Audience (AUD) Tag** to `server.access_aud` in `config.yaml`, and
    your Zero Trust **team name** (`<team>.cloudflareaccess.com`, under Settings) to `server.access_team`.
 3. **Then the route.** Networks → Tunnels → boss-beurs → *Published application routes* → add
-   `boss-kassa.mteij.nl` → `http://localhost:8000`. Set `server.private_hostname: boss-kassa.mteij.nl`.
+   `boss-kassa.mteij.nl` → `http://127.0.0.1:8000`. Set `server.private_hostname: boss-kassa.mteij.nl`.
 4. Restart the app. In the tablet app, use **Change server** → `https://boss-kassa.mteij.nl`, log in
    once with the bar e-mail code, then the till PIN. Admin works from any device at
    `https://boss-kassa.mteij.nl/admin` (Access login + admin PIN).

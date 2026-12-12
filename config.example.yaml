@@ -18,7 +18,7 @@ server:
   till_pin: ""         # PIN for the bar tablet: can only sell (/pos), not change prices; empty = admin PIN
   # Everything on eduroam / a shared network: admin + till via a private link through the tunnel,
   # protected by Cloudflare Access (see SECURITY.md). When set, port 8000 is only open on this laptop itself.
-  private_hostname: ""   # e.g. boss-kassa.mteij.nl  (Cloudflare route -> http://localhost:8000)
+  private_hostname: ""   # e.g. boss-kassa.mteij.nl  (Cloudflare route -> http://127.0.0.1:8000)
   access_team: ""        # your Zero Trust team name (<team>.cloudflareaccess.com)
   access_aud: ""         # Access application -> "Application Audience (AUD) Tag"
 

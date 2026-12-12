@@ -47,10 +47,10 @@
   input.qty { width: 3.2em; text-align: center; padding: 5px 4px; font-size: 14px; }
   input.saved { border-color: var(--up) !important; } input.bad { border-color: var(--down) !important; }
   td.hid { opacity: .42; }
-  tr.cat td { background: var(--panel-2); border-top: 2px solid var(--line); padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
-  tr.cat .cn { font-weight: 800; letter-spacing: .04em; }
-  tr.cat .tw { display: inline-block; width: 1.2em; color: var(--gold); }
-  tr.cat .cm { color: var(--muted); font-size: 13px; margin-left: 10px; }
+  .sortcell { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+  .drag { cursor: grab; color: var(--muted); padding: 2px 4px; font-weight: 700; user-select: none; }
+  tr.dragging { opacity: .4; }
+  tr.drag-over td { border-top: 2px solid var(--gold); }
   input.cat-in { width: 8.5em; text-align: left; }
   .tools { display: flex; gap: 8px; }
   .wrapt { overflow-x: auto; }
@@ -134,7 +134,6 @@
       <h2>Items &amp; tonight</h2>
       <div class="row" style="margin-bottom:10px">
         <input id="search" placeholder="Search items…" style="flex:1; min-width:180px">
-        <span class="tools"><button class="btn small" onclick="foldAll(true)">Collapse all</button><button class="btn small" onclick="foldAll(false)">Expand all</button></span>
       </div>
       <div class="row" style="margin-bottom:10px">
         <span class="muted">Move the items shown below to category</span>
@@ -151,7 +150,7 @@
         <div class="kpi"><span>Margin (rev - cost)</span><b class="num" id="kMargin">€0,00</b></div>
       </div>
       <div class="wrapt"><table style="margin-top:12px">
-        <thead><tr><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th title="Zettle category, or type your own group">Category</th><th class="r">Normal</th><th class="r">Now</th>
+        <thead><tr><th title="Drag or use the arrows to sort; the order is remembered">Order</th><th title="On the beurs">On</th><th>Sym</th><th>Item</th><th title="Zettle category, or type your own group">Category</th><th class="r">Normal</th><th class="r">Now</th>
           <th class="r" title="Type a price to fix it (e.g. 0 for a free keg). Empty = market price.">Fixed €</th>
           <th class="r" title="Lowest price the market may go">Min €</th><th class="r" title="Highest price the market may go">Max €</th><th class="r" title="Purchase cost per unit">Cost €</th>
           <th class="r">Sold</th><th class="r">vs normal</th><th class="r">Margin</th><th class="r">Add / correct sales</th></tr></thead>
@@ -299,32 +298,40 @@ $("reloadBtn").onclick = async () => {
 };
 let holdTable = 0, rowsKey = "";
 function inputVal(el, v) { if (document.activeElement !== el && !el.dataset.dirty) el.value = v; }
-let folded = new Set();
-try { folded = new Set(JSON.parse(localStorage.getItem("beursFolded") || "[]")); } catch (e) {}
-function saveFolded() { try { localStorage.setItem("beursFolded", JSON.stringify([...folded])); } catch (e) {} }
-function toggleFold(cat) { folded.has(cat) ? folded.delete(cat) : folded.add(cat); saveFolded(); rowsKey = ""; tick(); }
-let lastCats = [], lastShown = [];
-function foldAll(on) { folded = on ? new Set(lastCats) : new Set(); saveFolded(); rowsKey = ""; tick(); }
-async function setCategory(cat, visible, ev) {
-  ev.stopPropagation();
-  try { await post("/api/admin/category_visibility", { category: cat, visible }); $("visMsg").textContent = ""; }
-  catch (err) { $("visMsg").textContent = "Not saved: " + err.message; }
-  tick();
+let lastShown = [], lastOrder = [], dragId = null;
+async function saveOrder(ids) {
+  try { await post("/api/admin/order", { ids }); $("visMsg").textContent = ""; }
+  catch (err) { $("visMsg").textContent = "Order not saved: " + err.message; }
+  rowsKey = ""; tick();
+}
+function moveItem(id, dir) {      // swap with the neighbour in the list as shown (search may filter it)
+  const other = lastShown[lastShown.indexOf(id) + dir];
+  if (!other) return;
+  const ids = [...lastOrder], i = ids.indexOf(id), j = ids.indexOf(other);
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  saveOrder(ids);
+}
+function onDragStart(e, id) { dragId = id; holdTable = Date.now() + 60000; e.currentTarget.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; }
+function onDragEnd(e) { dragId = null; holdTable = 0; document.querySelectorAll("tr.dragging, tr.drag-over").forEach(el => el.classList.remove("dragging", "drag-over")); }
+function onDragOver(e, id) { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; e.currentTarget.classList.add("drag-over"); }
+function onDragLeave(e) { e.currentTarget.classList.remove("drag-over"); }
+function onDrop(e, targetId) {
+  e.preventDefault(); e.currentTarget.classList.remove("drag-over");
+  if (!dragId || dragId === targetId) return;
+  const ids = [...lastOrder], from = ids.indexOf(dragId);
+  ids.splice(from, 1); ids.splice(ids.indexOf(targetId), 0, dragId);
+  saveOrder(ids);
 }
 function renderItems(s, q) {
+  lastOrder = s.drinks.map(d => d.id);
   const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol + " " + d.category).toLowerCase().includes(q));
-  const groups = [];   // keep the order in which categories first appear (Zettle order)
-  list.forEach(d => { let g = groups.find(g => g.cat === d.category); if (!g) groups.push(g = { cat: d.category, items: [] }); g.items.push(d); });
-  lastCats = groups.map(g => g.cat); lastShown = list.map(d => d.id);
+  lastShown = list.map(d => d.id);
   $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${esc(c)}">`).join("");
-  const open = g => q || !folded.has(g.cat);
-  const key = groups.map(g => g.cat + (open(g) ? ":" + g.items.map(d => d.id).join() : ":-")).join("|");
+  const key = lastShown.join();
   if (key !== rowsKey) {          // build the rows once; afterwards only update values
     rowsKey = key;
-    $("rows").innerHTML = groups.map(g => `<tr class="cat" data-cat="${esc(g.cat)}" onclick="toggleFold(this.dataset.cat)">
-        <td><input type="checkbox" class="catcb" title="Whole category on/off the beurs" onclick="setCategory(this.closest('tr').dataset.cat, this.checked, event)"></td>
-        <td colspan="13"><span class="tw">${open(g) ? "▾" : "▸"}</span><span class="cn">${esc(g.cat)}</span><span class="cm" data-cm></span></td></tr>` +
-      (open(g) ? g.items.map(d => `<tr data-row="${d.id}">
+    $("rows").innerHTML = list.map(d => `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event,'${d.id}')" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'${d.id}')">
+      <td><div class="sortcell"><span class="drag" title="Drag to reorder">⋮⋮</span><button class="btn small" onclick="moveItem('${d.id}',-1)" title="Move up">▲</button><button class="btn small" onclick="moveItem('${d.id}',1)" title="Move down">▼</button></div></td>
       <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
       <td class="num" style="color:var(--gold)">${d.symbol}</td><td><b>${esc(d.name)}</b></td>
       <td><input class="fi cat-in" data-id="${d.id}" data-f="category" list="cats" placeholder="Other"></td>
@@ -336,19 +343,12 @@ function renderItems(s, q) {
       <td class="r num" data-k="sold"></td><td class="r num" data-k="eff"></td><td class="r num" data-k="margin"></td>
       <td class="r" style="white-space:nowrap"><button class="btn small" onclick="sale('${d.id}',-1)" title="Remove">−</button>
         <input class="qty num" data-id="${d.id}" value="1" inputmode="numeric" title="How many">
-        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("") : "")).join("");
+        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("");
   }
   const f2 = (x) => x.toFixed(2).replace(".", ",");
-  groups.forEach(g => {
-    const tr = [...document.querySelectorAll("tr.cat")].find(t => t.dataset.cat === g.cat); if (!tr) return;
-    const all = s.drinks.filter(d => d.category === g.cat), on = all.filter(d => !d.hidden).length;
-    const sold = all.reduce((a, d) => a + d.sold, 0), eff = all.reduce((a, d) => a + d.effect, 0);
-    tr.querySelector("[data-cm]").textContent = `${on} of ${all.length} on the beurs · ${sold.toFixed(0)} sold · ${eff >= 0 ? "+" : ""}${eur(eff)} vs normal`;
-    const cb = tr.querySelector(".catcb"); cb.checked = on > 0; cb.indeterminate = on > 0 && on < all.length;
-  });
   list.forEach(d => {
     const tr = document.querySelector(`tr[data-row="${d.id}"]`); if (!tr) return;
-    tr.querySelectorAll("td").forEach((td, i) => td.classList.toggle("hid", d.hidden && i > 0));
+    tr.querySelectorAll("td").forEach((td, i) => td.classList.toggle("hid", d.hidden && i > 1));
     const cb = tr.querySelector("input.vis"); if (document.activeElement !== cb) cb.checked = !d.hidden;
     inputVal(tr.querySelector('[data-f="category"]'), d.category === "Other" ? "" : d.category);
     tr.querySelector('[data-k="base"]').textContent = eur(d.base);

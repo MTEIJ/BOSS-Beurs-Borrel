@@ -165,3 +165,20 @@ def test_move_many_items_to_a_category(tmp_path):
         c.post("/api/admin/category_bulk", headers=pin, json={"ids": wines, "category": ""})     # back to Zettle
         assert {d["name"]: d["category"] for d in c.get("/api/state").json()["drinks"]}["Wijn Rood"] == "Bar"
         assert not [l for l in (tmp_path / "item_settings.txt").read_text(encoding="utf-8").splitlines() if l.startswith("Wijn")]
+
+
+def test_item_order_is_saved_and_restored(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    admin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        ids = [d["id"] for d in c.get("/api/state").json()["drinks"]]
+        new = list(reversed(ids))
+        assert c.post("/api/admin/order", headers=admin, json={"ids": new}).status_code == 200
+        assert [d["id"] for d in c.get("/api/state").json()["drinks"]] == new
+        assert c.post("/api/admin/order", json={"ids": ids}).status_code == 401
+        # guard settings still work (they were briefly broken)
+        assert c.post("/api/admin/settings", headers=admin, json={"guard_pct": 8}).status_code == 200
+    assert (tmp_path / "item_order.txt").exists()
+    cfg2, fake2, main2, public2 = make("zettle-read", tmp_path)
+    with TestClient(main2) as c:
+        assert [d["id"] for d in c.get("/api/state").json()["drinks"]] == new
