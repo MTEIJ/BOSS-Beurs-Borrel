@@ -18,6 +18,8 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import __version__, updater
 from .app import add_security_headers, create_apps
@@ -115,6 +117,8 @@ class Runner:
         if cfg is None:
             app = FastAPI(title="BOSS Beurs Borrel setup", docs_url=None, redoc_url=None, openapi_url=None)
             add_security_headers(app)
+            app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+            app.add_api_route("/", lambda: RedirectResponse("/setup"), include_in_schema=False)
             add_setup_routes(app, self.root, on_saved, problem=lambda: self.problem)
             self.start_page = "/setup"
             log.warning("Not set up yet: open http://127.0.0.1:%d/setup", PORT)
