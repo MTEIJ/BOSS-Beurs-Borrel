@@ -12,7 +12,7 @@ val updateRepo: String = providers.environmentVariable("GITHUB_REPOSITORY").orEl
 // Signing key from GitHub Secrets (KASSA_KEYSTORE = path of the decoded .p12). Never in the repo.
 // Without it (local test builds) the APK is signed with the Android debug key.
 val keystorePath: String? = providers.environmentVariable("KASSA_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
-val keystorePassword: String = providers.environmentVariable("KASSA_KEYSTORE_PASSWORD").orElse("").get()
+val keystorePassword: String = providers.environmentVariable("KASSA_KEYSTORE_PASSWORD").orElse("").get().trim()
 
 android {
     namespace = "nl.boss.beurs.kassa"

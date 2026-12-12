@@ -49,16 +49,24 @@ jobs:
       - name: Signing key
         env:
           KASSA_KEYSTORE_B64: ${{ secrets.KASSA_KEYSTORE_B64 }}
+          KASSA_KEYSTORE_PASSWORD: ${{ secrets.KASSA_KEYSTORE_PASSWORD }}
         run: |
-          echo "$KASSA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kassa.p12"
+          # spaces / line breaks from copy-pasting the secrets are ignored
+          PW="$(printf '%s' "$KASSA_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          echo "::add-mask::$PW"
+          printf '%s' "$KASSA_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/kassa.p12"
+          if ! keytool -list -keystore "$RUNNER_TEMP/kassa.p12" -storetype pkcs12 -storepass "$PW" > /dev/null 2>&1; then
+            echo "::error::The secret KASSA_KEYSTORE_PASSWORD does not open KASSA_KEYSTORE_B64. Paste both again from KASSA-SIGNING-SECRETS.txt (only the value, nothing else)."
+            exit 1
+          fi
           echo "KASSA_KEYSTORE=$RUNNER_TEMP/kassa.p12" >> "$GITHUB_ENV"
+          echo "KASSA_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
 
       - name: Build APK
         working-directory: android
         env:
           ZETTLE_CLIENT_ID: ${{ secrets.ZETTLE_CLIENT_ID }}
           ZETTLE_PACKAGES_TOKEN: ${{ secrets.ZETTLE_PACKAGES_TOKEN }}
-          KASSA_KEYSTORE_PASSWORD: ${{ secrets.KASSA_KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --stacktrace
 
       - name: Name the APK
