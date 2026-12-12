@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BOSS Beurs · Admin</title>
 <link rel="icon" href="/static/logo.png">
-<link rel="stylesheet" href="/static/style.css?v=2">
+<link rel="stylesheet" href="/static/style.css?v=3">
 <style>
-  body { font-size: 15px; }
-  .pagetabs { display: flex; max-width: 1280px; margin: 0 auto; padding: 0 16px; border-bottom: 2px solid var(--boss); }
-  .pagetabs button { border: 0; background: transparent; color: var(--muted); padding: 12px 20px; font-weight: 700; font-size: 15px; }
+  body { font-size: 15px; --edge: max(16px, calc((100% - 1248px) / 2)); }
+  /* header, tabs and content share one left edge, at every window width */
+  #main .topbar, .pagetabs, .wrap { padding-left: var(--edge); padding-right: var(--edge); }
+  .pagetabs { display: flex; border-bottom: 2px solid var(--boss); }
+  .pagetabs button { border: 0; background: transparent; color: var(--muted); padding: 12px 18px; font-weight: 600; font-size: 15px; }
+  .pagetabs button:first-child { margin-left: 0; }
   .pagetabs button.on { background: var(--boss); color: #fff; }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px 30px; }
+  .wrap { padding-top: 0; padding-bottom: 30px; }
   .page { display: grid; gap: 12px; padding-top: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .controls .btn.big { min-width: 150px; }
@@ -29,6 +32,7 @@
   .figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 36px; }
   .figures .label { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
   .figures .big { font-size: 46px; line-height: 1; }
+  #pnlNote:empty { display: none; }
   .figures .sub { display: flex; flex-wrap: wrap; gap: 6px 28px; color: var(--muted); padding-bottom: 6px; }
   .figures .sub b { color: var(--text); font-size: 19px; margin-left: 4px; }
   .figures p { flex-basis: 100%; }
@@ -47,6 +51,7 @@
   .way .hint { grid-column: 2; }
   .way.locked { opacity: .55; cursor: default; }
   input.set { width: 5em; text-align: right; padding: 7px 8px; }
+  input.num { font-family: var(--sans); font-weight: 400; }
   input.fi { width: 4.6em; text-align: right; padding: 4px 6px; font-size: 14px; }
   input.fi.fixed { border-color: var(--gold); color: var(--gold); }
   input.qty { width: 3.2em; text-align: center; padding: 4px; font-size: 14px; }
@@ -61,7 +66,7 @@
   .adv { display: none; }
   body.showadv .adv { display: table-cell; }
   body.showadv div.adv, body.showadv p.adv { display: flex; }
-  #updateBar { max-width: 1248px; margin: 10px auto 0; }
+  #updateBar { margin: 10px var(--edge) 0; }
 </style>
 </head>
 <body>
@@ -423,7 +428,7 @@ function renderItems(s, q) {
     $("rows").innerHTML = list.map(d => `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event,'${d.id}')" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'${d.id}')">
       <td><div class="sortcell"><span class="drag" title="Drag to reorder">⋮⋮</span><button class="btn small" onclick="moveItem('${d.id}',-1)" title="Move up">▲</button><button class="btn small" onclick="moveItem('${d.id}',1)" title="Move down">▼</button></div></td>
       <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
-      <td><b>${esc(d.name)}</b> <span class="num" style="color:var(--gold); font-size:12px">${esc(d.symbol)}</span></td>
+      <td><b>${esc(d.name)}</b> <span class="muted" style="font-size:12px; margin-left:4px">${esc(d.symbol)}</span></td>
       <td><input class="fi cat-in" data-id="${d.id}" data-f="category" list="cats" placeholder="Other"></td>
       <td class="r num" data-k="base"></td><td class="r num" data-k="now"></td>
       <td class="r"><input class="fi num" data-id="${d.id}" data-f="fixed" placeholder="market" inputmode="decimal"></td>
