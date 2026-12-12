@@ -21,12 +21,15 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 log = logging.getLogger("beurs.tunnel")
 
+# cloudflared is a console program: without this Windows opens a terminal window for it
+NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 TOOLS_DIR: Path | None = None          # set from the config (data/tools); tests point it elsewhere
 REFRESH_DAYS = 45
 DOWNLOADS = {
@@ -126,7 +129,7 @@ class CloudflareTunnel:
             try:
                 self._proc = await asyncio.create_subprocess_exec(
                     *self.command(exe), env=self.env(), stdin=asyncio.subprocess.DEVNULL,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **NO_WINDOW)
                 async for raw in self._proc.stdout:
                     line = raw.decode(errors="replace").strip()
                     if not line:
