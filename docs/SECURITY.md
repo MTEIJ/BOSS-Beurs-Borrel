@@ -36,8 +36,8 @@ Tests for these are in `tests/test_security.py`.
    Instead, admin and till go through the Cloudflare tunnel on a **private link** (HTTPS), behind a
    **Cloudflare Access** login. Port 8000 is then only open on the laptop itself. Set-up, once, *in this
    order* (see "Private link on eduroam" below).
-2. **PINs.** Admin PIN ≥ 6 digits, only for the BoCo members running the beurs. Bartenders get the
-   **till PIN** only. Change both after a borrel if someone outside the BoCo saw them. Lock the tablet
+2. **PINs.** Admin PIN ≥ 6 digits, only for the BOSS members running the beurs. Bartenders get the
+   **till PIN** only. Change both after a borrel if someone outside BOSS saw them. Lock the tablet
    (⋮ → Lock) and the laptop when unattended.
 3. **Zettle API key:** with the till app, use a key with only **READ:PURCHASE + READ:PRODUCT**
    (`mode: zettle-read`). Revoke keys with WRITE:PRODUCT on my.zettle.com if they're no longer needed.
@@ -47,7 +47,7 @@ Tests for these are in `tests/test_security.py`.
 5. **GitHub:** the repository can be public: it contains no secrets. The app's signing key lives only in
    the GitHub Secrets `KASSA_KEYSTORE_B64` / `KASSA_KEYSTORE_PASSWORD` (and in the board's password manager);
    the tablet app only accepts updates signed with it. The GitHub token for the Zettle SDK has only
-   `read:packages` and an expiry date. Only BoCo members get write access to the repository.
+   `read:packages` and an expiry date. Only BOSS members get write access to the repository.
 6. **Bar laptop:** Windows account with a password, screen lock, disk encryption (BitLocker) if available.
 7. **Reconcile** card payments: after the borrel, compare the "card" total in the CSV export with the
    Zettle report for that evening.
@@ -77,7 +77,7 @@ The setup page only works on the laptop itself (never through the tunnel) and ne
 | Product library backup (`data/backups/`) | Laptop | No |
 | Public screen (`/ticker`) | Via Cloudflare | Shows no personal data; Cloudflare sees visitors' IP addresses as part of its service |
 | Admin/till PIN attempts | Laptop log (console) | IP address of the device, not stored to file |
-| Cloudflare Access login | Cloudflare | E-mail address of BoCo members / bar account (login log at Cloudflare) |
+| Cloudflare Access login | Cloudflare | E-mail address of BOSS members / bar account (login log at Cloudflare) |
 
 No new processing of member data, so no change to the association's processing register is needed for the
 beurs itself. If you use the public link, mention Cloudflare (hosting of the public screen) where your
@@ -94,6 +94,6 @@ privacy statement lists service providers. Keep the CSV exports like other bar a
   Card payments always go through Zettle and can be reconciled.
 - `BOSS-Beurs.exe` isn't code-signed (Windows shows a SmartScreen warning the first time). It and its
   self-updates come only from this repository's GitHub releases over HTTPS. `cloudflared` is downloaded
-  from Cloudflare's GitHub releases. Only BoCo members should have write access to the repository.
+  from Cloudflare's GitHub releases. Only BOSS members should have write access to the repository.
 - The beurs does not check age: the bar keeps checking ID (NIX18) as usual. Crashes encourage buying
   quickly – keep them short and in line with the association's alcohol policy (see [how-it-works.md](how-it-works.md)).

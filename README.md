@@ -2,7 +2,7 @@
 
 <h1 align="center">BOSS Beurs Borrel 📈🍺</h1>
 
-<p align="center"><b>The stock-exchange borrel of the Borrelcommissie S.A. Astatine.</b><br>
+<p align="center"><b>The stock-exchange borrel of BOSS.</b><br>
 Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 
 <p align="center">
@@ -56,4 +56,4 @@ data/              item layout, settings, CSV exports, backups (admin page)
 | 🔒 [Security & privacy](docs/SECURITY.md) | What's protected, and what the board should do |
 | 🛠️ [Development](docs/development.md) | Running from source, tests, releases, yearly maintenance |
 
-<p align="center"><sub>Made with ❤️ and a lot of Weizen by the BoCo · Proost! 🍻</sub></p>
+<p align="center"><sub>Made with ❤️ and a lot of Weizen by BOSS · Proost! 🍻</sub></p>

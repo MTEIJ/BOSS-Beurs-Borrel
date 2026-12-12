@@ -39,12 +39,12 @@ broken build never reaches the bar.
 
 ## Keeping it running for years
 
-Mostly automatic. Things to check about **once a year** (e.g. when the new BoCo starts):
+Mostly automatic. Things to check about **once a year** (e.g. when a new BOSS board starts):
 
 - [ ] Actions tab: are the last *Desktop app* and *Android app* runs green? Run them by hand if unsure.
 - [ ] `ZETTLE_PACKAGES_TOKEN` not expired (the Android build fails with 401 when it is).
 - [ ] Zettle API key still works (setup page checks it), Cloudflare tunnel healthy.
-- [ ] Signing key + `.env` backed up in the board's password manager; repo access only for the current BoCo.
+- [ ] Signing key + `.env` backed up in the board's password manager; repo access only for the current BOSS members.
 - [ ] Rotate PINs.
 
 What updates itself: Python packages (monthly exe build), `cloudflared` (downloaded fresh every ~6 weeks),

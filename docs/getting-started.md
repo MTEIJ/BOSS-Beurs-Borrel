@@ -5,7 +5,7 @@
 - The **bar laptop** (Windows 10 or 11) with internet.
 - The **TV**, connected to the laptop (HDMI) or showing the public link.
 - The **Android tablet** with the Zettle card reader and the *BOSS Beurs Kassa* app ([tablet app](tablet-app.md)).
-- The **Zettle API key** of BOSS (ask the treasurer / previous BoCo).
+- The **Zettle API key** of BOSS (ask the treasurer or the previous BOSS board).
 
 ## First time on a laptop
 
@@ -56,4 +56,4 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | The tablet can't connect | Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
 | The public link doesn't work | See the status in admin; check the Cloudflare routes ([online links](online-links.md)). |
 | Starting takes a few seconds longer than usual | It is installing a new version - that only happens at start-up, never during a borrel. |
-| The program closed by itself / no tray icon | Look in `data/beurs.log` in the program folder, or ask the IT person of the BoCo. |
+| The program closed by itself / no tray icon | Look in `data/beurs.log` in the program folder, or ask the IT person of BOSS. |
