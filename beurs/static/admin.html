@@ -133,7 +133,7 @@
         <span class="muted" id="sellingWith"></span>
         <span class="sp"></span>
         <a href="/ticker" target="_blank">TV screen</a>
-        <a href="/pos" target="_blank">Till</a>
+        <a href="/pos" target="_blank">Kassa</a>
         <span>Public link: <span id="pubMsg"></span></span>
         <a href="#" onclick="download('summary'); return false">Summary CSV</a>
         <a href="#" onclick="download('sales'); return false">Sales CSV</a>
@@ -159,7 +159,7 @@
         <b class="down" id="visMsg"></b>
         <div class="wrapt"><table>
           <thead><tr><th title="Drag or use the arrows to sort; the order is remembered">Order</th><th title="On the beurs">On</th><th>Drink</th>
-            <th title="Folder on the till: the Zettle category, or type your own">Category</th><th class="r">Normal</th><th class="r">Now</th>
+            <th title="Folder on the Kassa: the Zettle category, or type your own">Category</th><th class="r">Normal</th><th class="r">Now</th>
             <th class="r" title="Type a price to fix it (e.g. 0 for a free keg). Empty = market price.">Fixed €</th>
             <th class="r adv" title="Lowest price the market may go">Min €</th><th class="r adv" title="Highest price the market may go">Max €</th><th class="r adv" title="Purchase cost per unit">Cost €</th>
             <th class="r">Sold</th><th class="r adv">vs normal</th><th class="r adv">Margin</th><th class="r" title="Add or remove sales by hand">Correct sales</th></tr></thead>
@@ -174,7 +174,7 @@
         <h2>How the bar sells</h2>
         <div class="ways">
           <label class="way" id="wayTill"><input type="checkbox" class="sale" id="saleTill">
-            <b>Tablet till</b></label>
+            <b>Kassa app</b></label>
           <label class="way" id="wayPush"><input type="checkbox" class="sale" id="salePush">
             <b>Update prices in Zettle</b>
             <span class="hint">Refresh the Zettle app by hand after every price change.</span></label>
@@ -191,7 +191,7 @@
           <label>Crash depth<span>−<input class="set num" id="setDepth" inputmode="decimal"> %</span></label>
           <label>Crash length<span><input class="set num" id="setCrashLen" inputmode="numeric"> sec</span></label>
           <label>Profit guard<span>−<input class="set num" id="setGuard" inputmode="decimal" placeholder="off"> %</span></label>
-          <label>Cash on the till<span><input type="checkbox" class="set" id="setCash"></span></label>
+          <label>Cash on the Kassa<span><input type="checkbox" class="set" id="setCash"></span></label>
           <span class="muted" id="setMsg"></span>
         </div>
       </section>
@@ -320,7 +320,7 @@ function renderSales(s) {
   $("saleDemo").disabled = lockDemo; $("wayDemo").classList.toggle("locked", lockDemo);
   $("zettleNote").hidden = !(sales.zettle_prices && !demo);
   const ways = demo ? ["demo (simulated sales)"] :
-    [...(sales.till ? ["tablet till"] : []), ...(sales.zettle_prices ? ["Zettle app"] : [])];
+    [...(sales.till ? ["Kassa app"] : []), ...(sales.zettle_prices ? ["Zettle app"] : [])];
   $("sellingWith").hidden = demo; $("sellingWith").innerHTML = `Selling: ${ways.length ? ways.join(" + ") : "Zettle app, normal prices"}`;
 }
 document.addEventListener("change", async (e) => {

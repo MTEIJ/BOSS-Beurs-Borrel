@@ -191,7 +191,7 @@ class Runner:
   =============================================
    Admin        http://127.0.0.1:{s.port}/admin
    TV screen    http://127.0.0.1:{s.port}/ticker
-   Till (tablet app)  {till}
+   Kassa (tablet)  {till}
    Public link  {('https://' + cfg.tunnel.cloudflare_hostname) if cfg.tunnel.cloudflare_hostname else 'off'}
 
    Keep this window open during the borrel.
@@ -348,7 +348,7 @@ def _run_window(runner: Runner, root: Path) -> bool:
         if stopping["on"]:
             return
         if not messagebox.askyesno("Stop BOSS Beurs?",
-                                   "The TV screen and the till stop working.\n"
+                                   "The TV screen and the Kassa stop working.\n"
                                    "Normal prices go back into Zettle.\n\nStop BOSS Beurs?",
                                    icon="warning", default="no", parent=win):
             return

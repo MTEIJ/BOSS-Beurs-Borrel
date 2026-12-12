@@ -5,7 +5,7 @@ Two optional links, both through one free **Cloudflare Tunnel** on your own doma
 | Link | For | Goes to |
 |---|---|---|
 | **Public**, e.g. `boss-beurs.mteij.nl` | the TV and guests' phones (QR code) | `http://127.0.0.1:8001`: only the read-only screens |
-| **Private**, e.g. `boss-kassa.mteij.nl` | admin and the tablet till, also over eduroam | `http://127.0.0.1:8000`, behind a **Cloudflare Access** login |
+| **Private**, e.g. `boss-kassa.mteij.nl` | admin and the Kassa app, also over eduroam | `http://127.0.0.1:8000`, behind a **Cloudflare Access** login |
 
 Without links everything still works on one Wi-Fi network, as long as devices can reach each other
 (eduroam usually blocks that, so use the private link there).
@@ -22,7 +22,7 @@ Without links everything still works on one Wi-Fi network, as long as devices ca
 1. In the tunnel: **Published application routes → Add**: `boss-beurs.mteij.nl` → `http://127.0.0.1:8001`.
 2. Setup page → **Public link**: `boss-beurs.mteij.nl`.
 
-## 3. The private link (admin + till over eduroam)
+## 3. The private link (admin + Kassa over eduroam)
 
 Do it **in this order**, so the link is never open without a login:
 
@@ -33,10 +33,10 @@ Do it **in this order**, so the link is never open without a login:
 3. Copy the **AUD tag** (application overview) and your **team name** (Settings, `<team>.cloudflareaccess.com`) into the setup page.
 4. **Route**: in the `boss-beurs` tunnel add `boss-kassa.mteij.nl` → `http://127.0.0.1:8000`.
 5. Setup page → **Private link**: `boss-kassa.mteij.nl`. Save.
-6. Tablet: ⋮ → *Change laptop address* → `https://boss-kassa.mteij.nl`, log in with the bar e-mail code, then the till PIN.
+6. Tablet: ⋮ → *Change laptop address* → `https://boss-kassa.mteij.nl`, log in with the bar e-mail code, then the Kassa PIN.
 
 The program double-checks the Cloudflare login itself: anything that comes through the tunnel without a
-valid login is refused, so forgetting step 2 can't open the till to the internet.
+valid login is refused, so forgetting step 2 can't open the Kassa to the internet.
 
 ## Checking
 

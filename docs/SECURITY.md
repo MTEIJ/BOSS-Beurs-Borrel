@@ -1,13 +1,13 @@
 # BOSS Beurs Borrel – security & privacy check
 
-Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link, the till app on the tablet
+Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link, the Kassa app on the tablet
 (`android/`), stored files, and the GitHub repository/build.
 
 ## Summary
 
 - **No member data is processed.** Sales are recorded per drink (time, item, price, cash/card, Zettle
   payment reference) and are not linked to people. Card details are **not** stored or passed on.
-- The weakest point is the **local network**: the admin page and the till talk to the laptop over plain
+- The weakest point is the **local network**: the admin page and the Kassa talk to the laptop over plain
   HTTP. Run the beurs on its **own network** (see "What the board must do").
 - Problems found during the check have been fixed in the code (table below).
 
@@ -15,8 +15,8 @@ Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link
 
 | # | Finding | Risk | Fix |
 |---|---|---|---|
-| 1 | Admin and till used one 4-digit PIN; no limit on attempts | Anyone on the Wi-Fi could guess it and e.g. make everything free or crash the market | Separate **till PIN** (can only sell) and **admin PIN** (everything); setup suggests random 6-digit PINs; **lockout** after 5 wrong attempts per device (5 min); constant-time PIN check; wrong attempts are logged |
-| 2 | Revenue, margin, profit and hidden items readable on the network without a PIN (`/api/state`) | Financial figures visible to anyone on the Wi-Fi | Only with the admin PIN; everyone else (TV, till, phones) gets the public view |
+| 1 | admin and Kassa used one 4-digit PIN; no limit on attempts | Anyone on the Wi-Fi could guess it and e.g. make everything free or crash the market | Separate **Kassa PIN** (can only sell) and **admin PIN** (everything); setup suggests random 6-digit PINs; **lockout** after 5 wrong attempts per device (5 min); constant-time PIN check; wrong attempts are logged |
+| 2 | Revenue, margin, profit and hidden items readable on the network without a PIN (`/api/state`) | Financial figures visible to anyone on the Wi-Fi | Only with the admin PIN; everyone else (TV, Kassa, phones) gets the public view |
 | 3 | PIN in the URL for CSV downloads | PIN ends up in browser history / logs | PIN only in a request header; download via the page |
 | 4 | Automatic API documentation (`/docs`) listed every admin endpoint | Makes attacks easier | Switched off |
 | 5 | Item names / categories / messages inserted into the pages without escaping | A crafted name (in Zettle or typed in admin) could run code in the admin page or on the public screen | Everything escaped; symbols limited to letters/digits; control characters stripped |
@@ -25,7 +25,7 @@ Checked: December 2026. Scope: the laptop app (`beurs/`), the public screen link
 | 8 | Payment bridge in the tablet app was available to any page shown in the app | A foreign page could start a payment on the reader | Bridge only works for the configured laptop address; the app refuses to open other sites |
 | 9 | Product-photo proxy accepted any host ending in `zettle.com` (e.g. `evilzettle.com`) | Laptop could be made to fetch from other hosts | Only `zettle.com` / `izettle.com` and their subdomains |
 | 10 | No browser security headers | Clickjacking / content sniffing | `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `no-store` on the API |
-| 11 | The web server took the visitor address from Cloudflare's forwarding header | Requests through the tunnel looked local: the app's own Cloudflare Access check was skipped (Cloudflare Access itself still applied) | Forwarding headers are ignored; tunnel requests are always recognised and must carry a valid Access login |
+| 11 | The web server took the visitor address from Cloudflare's forwarding header | Requests through the tunnel looked local: the app's own Cloudflare Access check was skipped (Cloudflare Access itself sKassa applied) | Forwarding headers are ignored; tunnel requests are always recognised and must carry a valid Access login |
 
 Tests for these are in `tests/test_security.py`.
 
@@ -33,13 +33,13 @@ Tests for these are in `tests/test_security.py`.
 
 1. **Everything on eduroam: use the private link.** Eduroam is shared with thousands of students and
    usually blocks devices from reaching each other, so the tablet can't talk to the laptop directly.
-   Instead, admin and till go through the Cloudflare tunnel on a **private link** (HTTPS), behind a
+   Instead, admin and Kassa go through the Cloudflare tunnel on a **private link** (HTTPS), behind a
    **Cloudflare Access** login. Port 8000 is then only open on the laptop itself. Set-up, once, *in this
    order* (see "Private link on eduroam" below).
 2. **PINs.** A separate admin PIN, only for the BOSS members running the beurs. Bartenders get the
-   **till PIN** only. Change both after a borrel if someone outside BOSS saw them. Lock the tablet
+   **Kassa PIN** only. Change both after a borrel if someone outside BOSS saw them. Lock the tablet
    (⋮ → Lock) and the laptop when unattended.
-3. **Zettle API key:** with the till app, use a key with only **READ:PURCHASE + READ:PRODUCT**
+3. **Zettle API key:** with the Kassa app, use a key with only **READ:PURCHASE + READ:PRODUCT**
    (and leave *Update prices in Zettle* off). Revoke keys with WRITE:PRODUCT on my.zettle.com if they're no longer needed.
    The key lives only in `.env` on the bar laptop.
 4. **Cloudflare tunnel token:** it was shared in a chat during setup – **rotate it** (Cloudflare →
@@ -62,7 +62,7 @@ forgotten or misconfigured.
 
 | What | Where |
 |---|---|
-| Zettle API key, Cloudflare tunnel token, admin + till PIN | `.env` next to the program (git-ignored, written by the setup page) |
+| Zettle API key, Cloudflare tunnel token, admin + Kassa PIN | `.env` next to the program (git-ignored, written by the setup page) |
 | Item layout, settings, exports, backups | `data/` next to the program (git-ignored) |
 | Tablet app signing key | GitHub Secrets + the board's password manager |
 
@@ -76,7 +76,7 @@ The setup page only works on the laptop itself (never through the tunnel) and ne
 | Card payments | Zettle/PayPal (your existing payment provider) | Yes, but processed by Zettle as before; the beurs system stores no card data |
 | Product library backup (`data/backups/`) | Laptop | No |
 | Public screen (`/ticker`) | Via Cloudflare | Shows no personal data; Cloudflare sees visitors' IP addresses as part of its service |
-| Admin/till PIN attempts | Laptop log (console) | IP address of the device, not stored to file |
+| Admin/Kassa PIN attempts | Laptop log (console) | IP address of the device, not stored to file |
 | Cloudflare Access login | Cloudflare | E-mail address of BOSS members / bar account (login log at Cloudflare) |
 
 No new processing of member data, so no change to the association's processing register is needed for the
@@ -87,10 +87,10 @@ privacy statement lists service providers. Keep the CSV exports like other bar a
 
 - Without the private link (LAN mode), the PINs travel as plain HTTP on the local network; only use LAN
   mode on a network of your own. With the private link everything is HTTPS.
-- If the internet or Cloudflare is down during a borrel, the till can't reach the laptop (card payments
+- If the internet or Cloudflare is down during a borrel, the Kassa can't reach the laptop (card payments
   wouldn't work then either).
-- Cash is off by default (admin → settings), so the till can't book cash sales. If you switch it on,
-  someone with the till PIN could book fake cash sales; that only affects the statistics, not money.
+- Cash is off by default (admin → settings), so the Kassa can't book cash sales. If you switch it on,
+  someone with the Kassa PIN could book fake cash sales; that only affects the statistics, not money.
   Card payments always go through Zettle and can be reconciled.
 - `BOSS-Beurs.exe` isn't code-signed (Windows shows a SmartScreen warning the first time). It and its
   self-updates come only from this repository's GitHub releases over HTTPS. `cloudflared` is downloaded

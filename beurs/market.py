@@ -8,7 +8,7 @@ Each drink has an internal "live" price that moves continuously:
     that wiggle never ends up in the price you pay
 
 The price customers pay ("shown") is the live price rounded to `price_step`,
-fixed for a round of `round_seconds` so the TV and the till always agree.
+fixed for a round of `round_seconds` so the TV and the Kassa always agree.
 During a crash every drink is at its floor.
 """
 from __future__ import annotations

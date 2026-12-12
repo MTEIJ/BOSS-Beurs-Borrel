@@ -1,11 +1,11 @@
-"""Public link for the screens (and the private admin/till link) via Cloudflare Tunnel.
+"""Public link for the screens (and the private admin + Kassa link) via Cloudflare Tunnel.
 
 `cloudflared` runs next to the app:
   * with a tunnel token (set up once in the Cloudflare dashboard):
         TUNNEL_TOKEN=<token> cloudflared tunnel --no-autoupdate run
     -> fixed links on your own domain. Routes in the dashboard:
          public  link (screens)    -> http://127.0.0.1:<public_port>
-         private link (admin/till) -> http://127.0.0.1:<port>   (behind Cloudflare Access)
+         private link (admin + Kassa) -> http://127.0.0.1:<port>   (behind Cloudflare Access)
   * without a token ("quick tunnel"):
         cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<public_port>
     -> https://<random>.trycloudflare.com, a new link every start.

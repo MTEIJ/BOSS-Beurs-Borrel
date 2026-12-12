@@ -31,7 +31,7 @@ Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 1. **Download** `BOSS-Beurs.exe` with the button above and put it in its own folder.
 2. **Double-click** it. A small BOSS Beurs window opens (keep it open) and your browser opens. The first time you get the setup page: paste the Zettle key and write down the PINs. Done.
 3. **Open the market** in the admin screen, put the 📺 TV ticker full screen (F11) and click *Sound* once.
-4. **Bartenders** open *BOSS Beurs Kassa* on the tablet and log in with the till PIN.
+4. **Bartenders** open *BOSS Beurs Kassa* on the tablet and log in with the Kassa PIN.
 5. **Close the market** at the end, then **Stop BOSS Beurs** in the BOSS Beurs window. Prices go back to normal and the evening's numbers are saved.
 
 The program updates itself: every time you start it, it fetches the newest version first.
@@ -50,7 +50,7 @@ data/              item layout, settings, CSV exports, backups (admin page)
 | | |
 |---|---|
 | 🚀 [Getting started](docs/getting-started.md) | Setup, a borrel from start to finish, after the borrel |
-| 🌐 [Online links](docs/online-links.md) | Screens on phones and the till over eduroam (Cloudflare) |
+| 🌐 [Online links](docs/online-links.md) | Screens on phones and the Kassa over eduroam (Cloudflare) |
 | 📱 [Tablet app](docs/tablet-app.md) | Installing and building BOSS Beurs Kassa |
 | 📈 [How prices move](docs/how-it-works.md) | The market engine, crashes, settings and the Alcoholwet |
 | 🔒 [Security & privacy](docs/SECURITY.md) | What's protected, and what the board should do |

@@ -292,7 +292,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     app.state.market = market
     app.state.runtime = state
 
-    # ---- PINs: admin (everything) and till (only the till endpoints), with lockout after wrong attempts
+    # ---- PINs: admin (everything) and till (only the Kassa endpoints), with lockout after wrong attempts
     failures: dict[str, list[float]] = {}
     MAX_FAILS, WINDOW, LOCK = 5, 300, 300
 
@@ -434,7 +434,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @app.post("/api/admin/sales", dependencies=[Depends(require_pin)])
     async def set_sales(body: SalesIn):
-        """How the bar sells: demo, tablet till, and/or prices in Zettle (for the normal Zettle app).
+        """How the bar sells: demo, Kassa app, and/or prices in Zettle (for the normal Zettle app).
 
         The till switches at once. Demo and Zettle prices only while the market is closed:
         demo on/off restarts the program, Zettle prices make (or put back) the backup first."""
@@ -489,7 +489,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @app.post("/api/pos/quote", dependencies=[Depends(require_till)])
     def pos_quote(body: QuoteIn):
         if not cfg.sales.till:
-            raise HTTPException(403, "The tablet till is switched off (admin > Settings > How the bar sells)")
+            raise HTTPException(403, "The Kassa app is switched off (admin > Settings > How the bar sells)")
         lines = []
         for l in body.lines:
             s = market.drinks.get(l.drink_id)

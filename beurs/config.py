@@ -88,7 +88,7 @@ class MarketConfig:
 class SalesConfig:
     """How the bar sells: switched on the admin page (Settings), saved in data/settings.json.
 
-    till and zettle_prices can be on together: bartenders can use the tablet till and the normal Zettle app.
+    till and zettle_prices can be on together: bartenders can use the Kassa app and the normal Zettle app.
     """
     demo: bool = False            # made-up drinks and simulated sales, no Zettle at all
     till: bool = True             # the BOSS Beurs Kassa tablet app may sell
@@ -119,9 +119,9 @@ class ServerConfig:
     port: int = 8000
     public_port: int = 8001
     admin_pin: str = "1234"
-    till_pin: str = ""        # PIN for the tablet till only (no admin rights); empty = admin PIN
-    till_cash: bool = False   # show a Cash button on the till (off: card only)
-    # Private link for admin + till through the Cloudflare tunnel (e.g. boss-kassa.mteij.nl), for
+    till_pin: str = ""        # PIN for the Kassa app only (no admin rights); empty = admin PIN
+    till_cash: bool = False   # show a Cash button on the Kassa (off: card only)
+    # Private link for admin + Kassa through the Cloudflare tunnel (e.g. boss-kassa.mteij.nl), for
     # networks like eduroam. Must be protected with Cloudflare Access (access_team + access_aud).
     private_hostname: str = ""
     access_team: str = ""     # <team>.cloudflareaccess.com
@@ -261,7 +261,7 @@ def validate(cfg: Config) -> None:
     if cfg.tunnel.provider == "cloudflare" and has_cf_token and not cfg.tunnel.cloudflare_hostname:
         cfg.warnings.append("Cloudflare token found but no public link (PUBLIC_HOSTNAME) - fill it in on the setup page so the link and QR code can be shown.")
     if not cfg.server.till_pin:
-        cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set a till PIN on the setup page so the tablet can't change prices.")
+        cfg.warnings.append("No separate Kassa PIN: bartenders use the admin PIN. Set a Kassa PIN on the setup page so the tablet can't change prices.")
     if cfg.server.private_hostname and not (cfg.server.access_team and cfg.server.access_aud):
         cfg.warnings.append("A private link is set but Cloudflare Access is not (ACCESS_TEAM / ACCESS_AUD): "
                             "the private link will refuse everything until it is protected.")
@@ -275,7 +275,7 @@ def validate(cfg: Config) -> None:
     if c.min_minutes_between > c.max_minutes_between:
         raise ConfigError("crash.min_minutes_between must be <= max_minutes_between")
     if not (cfg.sales.till or cfg.sales.zettle_prices):
-        cfg.warnings.append("The tablet till is off and prices are not sent to Zettle: the Zettle app sells at its "
+        cfg.warnings.append("The Kassa app is off and prices are not sent to Zettle: the Zettle app sells at its "
                             "normal prices. Switch one on under Admin > Settings > How the bar sells.")
     if cfg.sales.demo and not cfg.drinks:
         raise ConfigError("Demo mode needs a list of drinks.")

@@ -18,7 +18,7 @@ On Windows `start.bat` does the same without installing anything (portable Pytho
 | `beurs/main.py` | Start-up (opens admin in the browser), restarts after setup, clean stop when the window closes, self-update routes |
 | `beurs/store.py` | `.env`, `data/settings.json`, `data/items.json`, moving old setups over |
 | `beurs/setup.py` + `static/setup.html` | Setup page |
-| `beurs/app.py` | Web server: API, admin/till/ticker pages, PINs, Cloudflare Access check |
+| `beurs/app.py` | Web server: API, admin + Kassa/ticker pages, PINs, Cloudflare Access check |
 | `beurs/market.py` | Price engine |
 | `beurs/zettle.py`, `beurs/sync.py` | Zettle API client, bridge with backup/restore, demo simulator |
 | `beurs/tunnel.py` | Cloudflare Tunnel (downloads and refreshes `cloudflared` itself) |

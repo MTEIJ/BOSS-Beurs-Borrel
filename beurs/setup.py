@@ -1,6 +1,6 @@
 """The setup page (/setup): Zettle key, PINs and links, saved in .env.
 
-How the bar sells (demo, tablet till, prices in Zettle) is chosen on the admin page, not here.
+How the bar sells (demo, Kassa app, prices in Zettle) is chosen on the admin page, not here.
 
 Only usable on the beurs laptop itself (never through the tunnel). Once an admin PIN exists, changing
 the setup needs that PIN.
@@ -90,7 +90,7 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
     async def save_setup(body: SetupIn, request: Request):
         guard(request)
         env = read_env(env_file)
-        for label, pin in (("Admin PIN", body.admin_pin), ("Till PIN", body.till_pin)):
+        for label, pin in (("Admin PIN", body.admin_pin), ("Kassa PIN", body.till_pin)):
             if not re.fullmatch(r"\d{4,12}", pin.strip()):
                 raise HTTPException(400, f"{label}: 4 to 12 digits")
         new_key = body.zettle_api_key.strip()
@@ -113,7 +113,7 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
         if not key:
             update_sales(root, demo=True)          # no Zettle yet: practise with the demo drinks
         elif not env.get("ZETTLE_API_KEY"):
-            update_sales(root, demo=False)         # first Zettle key: sell for real (tablet till by default)
+            update_sales(root, demo=False)         # first Zettle key: sell for real (Kassa app by default)
         on_saved()        # restart with the new setup (Zettle prices: original prices are restored first)
         return {"ok": True}
 

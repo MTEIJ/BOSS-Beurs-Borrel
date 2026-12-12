@@ -1,6 +1,6 @@
 # 📱 Tablet app: BOSS Beurs Kassa
 
-The bartenders' till on the Android tablet. It shows the till page of the beurs laptop (folders, tiles,
+The bartenders' Kassa on the Android tablet. It shows the Kassa page of the beurs laptop (folders, tiles,
 order) and charges cards on the **Zettle card reader** at exactly the live beurs price. The money goes to
 the normal BOSS Zettle account. Sales go straight into the market.
 
@@ -9,7 +9,7 @@ the normal BOSS Zettle account. Sales go straight into the market.
 1. On the tablet, open the [releases](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases), find the newest
    **BOSS Beurs Kassa** and tap the `.apk`. Allow "install unknown apps" for the browser once, then **Install**.
 2. Open the app → type the laptop address (shown in admin, e.g. `https://boss-kassa.mteij.nl`) → **Connect**.
-3. Enter the **till PIN** → **Log in to Zettle** (BOSS account) → ⋮ **Card reader settings** → pair the reader.
+3. Enter the **Kassa PIN** → **Log in to Zettle** (BOSS account) → ⋮ **Card reader settings** → pair the reader.
 
 ## Updates
 
@@ -22,7 +22,7 @@ BOSS key, so nobody can slip in a fake version.
 - Tap a **folder**, tap drinks, **Pay by card**. The reader asks for the card; the sale is booked when it's paid.
 - Prices changed while you were ordering? The app shows the new total and asks first.
 - Laptop unreachable right after a payment? The app keeps the payment and books it once the connection is back. Never charge twice.
-- Cash is off by default (admin → settings → *Cash on the till*).
+- Cash is off by default (admin → settings → *Cash on the Kassa*).
 
 ## Building the app (maintainers)
 
