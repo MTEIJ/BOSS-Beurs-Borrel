@@ -1,8 +1,8 @@
 """Start the beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser.
 
-The exe has no terminal: a BOSS icon in the system tray (next to the clock) shows it's running and
-has Open admin / TV screen / Stop. From source (python run.py) the terminal does that job.
---headless: no browser, no tray.
+The exe has no terminal: a small BOSS Beurs window shows it's running and has Admin / TV screen /
+Setup / Stop; closing it asks first. From source (python run.py) the terminal does that job.
+--headless: no browser, no window.
 
 Everything lives next to the program: .env (keys/PINs/links) and data/ (layout, settings, exports).
 The first start opens the setup page; after saving it the beurs starts by itself.
@@ -237,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     runner.ready.wait(30)
     if not headless:
         webbrowser.open(f"http://127.0.0.1:{PORT}{runner.start_page}")
-        if _run_tray(runner, root):           # blocks until "Stop" (or the program stops by itself)
+        if _run_window(runner, root):         # blocks until "Stop" (or the program stops by itself)
             runner.done.wait(60)
             return _respawn(runner)
     try:
@@ -284,51 +284,96 @@ def _already_running() -> bool:
         return False
 
 
-def _run_tray(runner: Runner, root: Path) -> bool:
-    """System-tray icon for the exe (no terminal). Returns False when there's no tray (e.g. from source)."""
-    if not getattr(sys, "frozen", False) and "--tray" not in sys.argv:
+def _run_window(runner: Runner, root: Path) -> bool:
+    """A normal program window for the exe, so it is clear the beurs is running. Closing it asks first.
+    Returns False when there is no window (from source without --window, or no Tk)."""
+    if not getattr(sys, "frozen", False) and "--window" not in sys.argv:
         return False
     try:
-        import pystray
-        from PIL import Image
+        import tkinter as tk
+        from tkinter import messagebox
     except Exception as e:
-        log.info("No tray icon: %s", e)
+        log.info("No window: %s", e)
         return False
-    logo = Image.open(Path(__file__).parent / "static" / "logo.png").convert("RGBA")
-    side = max(logo.size)
-    icon_img = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-    icon_img.paste(logo, ((side - logo.width) // 2, (side - logo.height) // 2))
+    import json
+    import urllib.request
+
+    RED, BG, PANEL, TEXT, MUTED = "#7b1f2d", "#12070a", "#1d0c10", "#f6ecee", "#b79aa1"
     url = f"http://127.0.0.1:{PORT}"
+    win = tk.Tk()
+    win.title("BOSS Beurs")
+    win.configure(bg=BG)
+    win.geometry("420x330")
+    win.resizable(False, False)
+    static = Path(__file__).parent / "static"
+    try:
+        win.iconphoto(True, tk.PhotoImage(file=str(static / "logo.png")))
+    except Exception:
+        pass
 
-    def open_page(path):
-        return lambda icon, item: webbrowser.open(url + path)
+    head = tk.Frame(win, bg=RED)
+    head.pack(fill="x")
+    try:
+        logo = tk.PhotoImage(file=str(static / "logo-white.png")).subsample(4, 4)
+        tk.Label(head, image=logo, bg=RED).pack(side="left", padx=(14, 8), pady=10)
+        win._logo = logo
+    except Exception:
+        pass
+    tk.Label(head, text="Beurs", bg=RED, fg="#fff", font=("Georgia", 16, "bold")).pack(side="left")
+    tk.Label(head, text=__version__, bg=RED, fg="#f1d3d9", font=("Segoe UI", 9)).pack(side="right", padx=14)
 
-    def stop(icon, item):
-        icon.notify("Stopping - putting the normal prices back…", "BOSS Beurs")
-        runner.stop()
-        runner.done.wait(60)
-        icon.stop()
+    status = tk.Label(win, text="Running", bg=BG, fg="#2fd47a", font=("Segoe UI", 13, "bold"), anchor="w")
+    status.pack(fill="x", padx=16, pady=(14, 0))
+    tk.Label(win, text="Keep this window open during the borrel.", bg=BG, fg=MUTED,
+             font=("Segoe UI", 10), anchor="w").pack(fill="x", padx=16, pady=(2, 10))
 
-    menu = pystray.Menu(
-        pystray.MenuItem("Open admin", open_page("/admin"), default=True),
-        pystray.MenuItem("TV screen", open_page("/ticker")),
-        pystray.MenuItem("Setup", open_page("/setup")),
-        pystray.MenuItem("Program folder", lambda icon, item: os.startfile(str(root)) if os.name == "nt" else None),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Stop BOSS Beurs", stop),
-    )
-    icon = pystray.Icon("boss-beurs", icon_img, f"BOSS Beurs Borrel {__version__}", menu)
+    def button(parent, text, cmd, bg=PANEL, fg=TEXT):
+        return tk.Button(parent, text=text, command=cmd, bg=bg, fg=fg, activebackground=RED, activeforeground="#fff",
+                         relief="flat", bd=0, highlightthickness=0, font=("Segoe UI", 11, "bold"), padx=12, pady=8,
+                         cursor="hand2")
 
-    def started(icon):
-        icon.visible = True
-        try:
-            icon.notify("Running - admin is open in your browser. Stop it here, next to the clock.", "BOSS Beurs")
-        except Exception:
-            pass
-        # the program can also stop by itself (admin "Stop program", self-update): close the icon then
-        threading.Thread(target=lambda: (runner.done.wait(), icon.stop()), daemon=True).start()
+    grid = tk.Frame(win, bg=BG)
+    grid.pack(fill="x", padx=16)
+    for i, (text, path) in enumerate((("Admin", "/admin"), ("TV screen", "/ticker"), ("Setup", "/setup"))):
+        button(grid, text, lambda p=path: webbrowser.open(url + p)).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
+        grid.columnconfigure(i, weight=1)
+    button(grid, "Program folder", lambda: os.startfile(str(root)) if os.name == "nt" else None).grid(
+        row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+    stop_btn = button(win, "Stop BOSS Beurs", lambda: ask_stop(), bg="#5b1520")
+    stop_btn.pack(fill="x", padx=16, pady=(16, 0))
 
-    icon.run(setup=started)
+    stopping = {"on": False}
+
+    def ask_stop():
+        if stopping["on"]:
+            return
+        if not messagebox.askyesno("Stop BOSS Beurs?",
+                                   "The TV screen and the till stop working.\n"
+                                   "Normal prices go back into Zettle.\n\nStop BOSS Beurs?",
+                                   icon="warning", default="no", parent=win):
+            return
+        stopping["on"] = True
+        status.config(text="Stopping - putting the normal prices back...", fg="#f3c969")
+        stop_btn.config(state="disabled")
+        threading.Thread(target=runner.stop, daemon=True).start()
+
+    def refresh():
+        if runner.done.is_set():          # stopped (here, from admin, or for an update)
+            win.destroy()
+            return
+        if not stopping["on"]:
+            try:
+                with urllib.request.urlopen(url + "/api/state?history=false", timeout=1) as r:
+                    st = json.load(r)
+                text = "Running - crash!" if st.get("crash") else "Running - market open" if st.get("running") else "Running - market closed"
+                status.config(text=text, fg="#2fd47a")
+            except Exception:
+                status.config(text="Running - starting up..." if not runner.failed else "Running - see the setup page", fg="#f3c969")
+        win.after(2000, refresh)
+
+    win.protocol("WM_DELETE_WINDOW", ask_stop)
+    win.after(500, refresh)
+    win.mainloop()
     return True
 
 

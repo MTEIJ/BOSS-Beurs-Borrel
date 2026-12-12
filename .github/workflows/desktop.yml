@@ -58,7 +58,7 @@ jobs:
         run: >
           pyinstaller run.py --name BOSS-Beurs --onefile --noconsole --noconfirm --icon boss.ico
           --add-data "beurs/static;beurs/static"
-          --collect-submodules uvicorn --hidden-import beurs.main --hidden-import pystray._win32
+          --collect-submodules uvicorn --hidden-import beurs.main
 
       - name: Smoke test (starts and shows the setup page)
         shell: pwsh
