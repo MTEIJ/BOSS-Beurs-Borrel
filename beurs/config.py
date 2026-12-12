@@ -1,4 +1,7 @@
-"""Load and validate config.yaml."""
+"""Settings of the beurs: what they are, their defaults, and checks.
+
+Where they are stored (the .env file and the data folder) is handled in store.py.
+"""
 from __future__ import annotations
 
 import os
@@ -83,7 +86,8 @@ class MarketConfig:
 
 @dataclass
 class ZettleConfig:
-    api_key_file: str = "zettle_api_key.txt"
+    api_key: str = ""             # from .env (ZETTLE_API_KEY)
+    api_key_file: str = ""        # old setups only (zettle_api_key.txt)
     client_id: str = ""
     poll_seconds: float = 5
     currency: str = "EUR"
@@ -106,7 +110,7 @@ class ServerConfig:
     access_aud: str = ""      # "Application Audience (AUD) Tag" of the Access application
 
 
-TUNNEL_PROVIDERS = ("none", "cloudflare", "wormhole", "pinggy", "tailscale")
+TUNNEL_PROVIDERS = ("none", "cloudflare")
 
 
 @dataclass
@@ -114,9 +118,6 @@ class TunnelConfig:
     provider: str = "none"
     cloudflare_token: str = ""
     cloudflare_hostname: str = ""
-    wormhole_subdomain: str = "boss-beurs"
-    pinggy_token: str = ""
-    pinggy_host: str = "a.pinggy.io"
 
 
 @dataclass
@@ -131,18 +132,20 @@ class Config:
     base_dir: Path = Path(".")
     warnings: list[str] = field(default_factory=list)
 
+    @property
+    def data_dir(self) -> Path:
+        """Item layout, settings, backups, exports and caches."""
+        return self.base_dir / "data"
+
     def api_key(self) -> str:
-        key = os.environ.get("ZETTLE_API_KEY", "").strip()
-        if key:
-            return key
-        path = Path(self.zettle.api_key_file)
-        if not path.is_absolute():
-            path = self.base_dir / path
-        if not path.exists():
-            raise ConfigError(
-                f"No Zettle API key: put it in {path} or set ZETTLE_API_KEY."
-            )
-        return path.read_text().strip()
+        key = (os.environ.get("ZETTLE_API_KEY", "") or self.zettle.api_key).strip()
+        if not key and self.zettle.api_key_file:
+            path = Path(self.zettle.api_key_file)
+            path = path if path.is_absolute() else self.base_dir / path
+            key = path.read_text().strip() if path.exists() else ""
+        if not key:
+            raise ConfigError("No Zettle API key yet: fill it in on the setup page (or ZETTLE_API_KEY in .env).")
+        return key
 
 
 def _build(cls, data: dict | None):
@@ -154,12 +157,26 @@ def _build(cls, data: dict | None):
     return cls(**known)
 
 
-def load_config(path: str | Path) -> Config:
-    path = Path(path)
-    if not path.exists():
-        raise ConfigError(f"{path} not found. Copy config.example.yaml to config.yaml first.")
-    raw = yaml.safe_load(path.read_text()) or {}
+# Example drinks for demo mode (no Zettle needed)
+DEMO_DRINKS = [
+    dict(id="bier", name="Bier", base=1.50, floor=1.15, ceiling=2.00, step=0.05, cost=0.55, category="Bier"),
+    dict(id="speciaal", name="Speciaalbier", base=2.50, floor=1.90, ceiling=3.35, step=0.05, cost=1.20, category="Bier"),
+    dict(id="ipa", name="IPA", base=2.80, floor=2.10, ceiling=3.75, step=0.10, cost=1.35, category="Bier"),
+    dict(id="radler", name="Radler 0.0", base=1.50, floor=1.15, ceiling=2.00, step=0.05, cost=0.60, category="Alcoholvrij"),
+    dict(id="rood", name="Wijn Rood", base=2.20, floor=1.65, ceiling=2.95, step=0.05, cost=0.80, category="Wijn"),
+    dict(id="wit", name="Wijn Wit", base=2.20, floor=1.65, ceiling=2.95, step=0.05, cost=0.80, category="Wijn"),
+    dict(id="rose", name="Rosé", base=2.20, floor=1.65, ceiling=2.95, step=0.05, cost=0.80, category="Wijn"),
+    dict(id="fris", name="Fris", base=1.00, floor=0.75, ceiling=1.35, step=0.05, cost=0.35, category="Alcoholvrij"),
+    dict(id="ijsthee", name="Ice Tea", base=1.20, floor=0.90, ceiling=1.60, step=0.05, cost=0.40, category="Alcoholvrij"),
+    dict(id="shot", name="Shotje", base=1.80, floor=1.35, ceiling=2.40, step=0.05, cost=0.60, category="Sterk"),
+    dict(id="mix", name="Mixdrankje", base=3.50, floor=2.65, ceiling=4.70, step=0.10, cost=1.30, category="Sterk"),
+    dict(id="bitter", name="Bitterballen", base=3.00, floor=2.25, ceiling=4.05, step=0.10, cost=1.40, category="Snacks"),
+]
 
+
+def config_from_dict(raw: dict, base_dir: Path) -> Config:
+    """Build and check a Config from plain data (sections like the old config.yaml)."""
+    raw = dict(raw or {})
     market_raw = dict(raw.get("market") or {})
     crash = _build(CrashConfig, market_raw.pop("crash", None))
     defaults = _build(LimitDefaults, market_raw.pop("defaults", None))
@@ -169,18 +186,40 @@ def load_config(path: str | Path) -> Config:
     market.defaults = defaults
     market.guard = guard
 
+    mode = raw.get("mode") or "demo"
+    drinks = raw.get("drinks")
+    if drinks is None and mode == "demo":
+        drinks = DEMO_DRINKS
     cfg = Config(
-        mode=raw.get("mode", "demo"),
+        mode=mode,
         server=_build(ServerConfig, raw.get("server")),
         zettle=_build(ZettleConfig, raw.get("zettle")),
         market=market,
-        drinks=[_build(DrinkConfig, d) for d in raw.get("drinks") or []],
+        drinks=[_build(DrinkConfig, d) for d in drinks or []],
         overrides=[_build(Override, o) for o in raw.get("overrides") or []],
         tunnel=_build(TunnelConfig, raw.get("tunnel")),
-        base_dir=path.parent.resolve(),
+        base_dir=Path(base_dir).resolve(),
     )
     validate(cfg)
     return cfg
+
+
+def default_config(base_dir: Path | str = ".", **raw) -> Config:
+    """All defaults (demo mode, admin PIN 1234) - for tests and as a starting point."""
+    return config_from_dict(raw, Path(base_dir))
+
+
+def load_config(path: str | Path) -> Config:
+    """Old-style config.yaml (only used to move old setups over to .env + data/)."""
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(f"{path} not found.")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    tunnel = dict(raw.get("tunnel") or {})
+    if tunnel.get("provider") not in (None, *TUNNEL_PROVIDERS):
+        tunnel["provider"] = "none"
+    raw["tunnel"] = {k: v for k, v in tunnel.items() if k in TunnelConfig.__dataclass_fields__}
+    return config_from_dict(raw, path.parent)
 
 
 def validate(cfg: Config) -> None:
@@ -188,20 +227,18 @@ def validate(cfg: Config) -> None:
         raise ConfigError(f"mode must be one of {MODES}, not {cfg.mode!r}")
     if cfg.tunnel.provider not in TUNNEL_PROVIDERS:
         raise ConfigError(f"tunnel.provider must be one of {TUNNEL_PROVIDERS}")
-    has_cf_token = bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")
-                        or (cfg.base_dir / "cloudflare_token.txt").exists())
-    if cfg.tunnel.provider == "cloudflare" and has_cf_token \
-            and not cfg.tunnel.cloudflare_hostname:
-        cfg.warnings.append("Cloudflare token found but tunnel.cloudflare_hostname is empty - set it (e.g. beurs.yourdomain.nl) so the link and QR code can be shown.")
+    has_cf_token = bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN"))
+    if cfg.tunnel.provider == "cloudflare" and has_cf_token and not cfg.tunnel.cloudflare_hostname:
+        cfg.warnings.append("Cloudflare token found but no public link (PUBLIC_HOSTNAME) - fill it in on the setup page so the link and QR code can be shown.")
     weak = {"", "0000", "1111", "1234", "4321", "0123", "123456", "000000"}
     if str(cfg.server.admin_pin) in weak or len(str(cfg.server.admin_pin)) < 6:
-        cfg.warnings.append("Admin PIN is short or easy to guess - use at least 6 digits (server.admin_pin in config.yaml).")
+        cfg.warnings.append("Admin PIN is short or easy to guess - use at least 6 digits (setup page / ADMIN_PIN in .env).")
     if not cfg.server.till_pin:
-        cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set server.till_pin so the tablet can't change prices.")
+        cfg.warnings.append("No separate till PIN: bartenders use the admin PIN. Set a till PIN on the setup page so the tablet can't change prices.")
     elif str(cfg.server.till_pin) == str(cfg.server.admin_pin):
-        cfg.warnings.append("server.till_pin is the same as the admin PIN - make them different.")
+        cfg.warnings.append("The till PIN is the same as the admin PIN - make them different.")
     if cfg.server.private_hostname and not (cfg.server.access_team and cfg.server.access_aud):
-        cfg.warnings.append("server.private_hostname is set but Cloudflare Access is not (access_team / access_aud): "
+        cfg.warnings.append("A private link is set but Cloudflare Access is not (ACCESS_TEAM / ACCESS_AUD): "
                             "the private link will refuse everything until it is protected.")
     if cfg.server.port == cfg.server.public_port:
         raise ConfigError("server.port and server.public_port must differ")

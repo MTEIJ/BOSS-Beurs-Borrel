@@ -1,94 +1,123 @@
-"""Public URL for the screens.
+"""Public link for the screens (and the private admin/till link) via Cloudflare Tunnel.
 
-Pinggy (https://pinggy.io):
+`cloudflared` runs next to the app:
+  * with a tunnel token (set up once in the Cloudflare dashboard):
+        TUNNEL_TOKEN=<token> cloudflared tunnel --no-autoupdate run
+    -> fixed links on your own domain. Routes in the dashboard:
+         public  link (screens)    -> http://127.0.0.1:<public_port>
+         private link (admin/till) -> http://127.0.0.1:<port>   (behind Cloudflare Access)
+  * without a token ("quick tunnel"):
+        cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<public_port>
+    -> https://<random>.trycloudflare.com, a new link every start.
 
-Runs the plain `ssh` client that ships with Windows 10+/macOS/Linux:
-    ssh -p 443 -R0:127.0.0.1:<public_port> [token@]a.pinggy.io
-and reads the https://....pinggy.link URL it prints. Only the read-only public
-server (ticker) is tunnelled - /admin is never reachable from outside.
-
-Free tunnels stop after 60 minutes and come back with a NEW url; we reconnect
-automatically and show the current url + QR code. With a Pinggy Pro token
-(PINGGY_TOKEN or pinggy.token) the url stays the same all night.
+Low maintenance: cloudflared is downloaded automatically (Windows/Linux) into data/tools and
+refreshed every few weeks, because Cloudflare stops supporting versions older than about a year.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
+import platform
 import re
 import shutil
+import sys
 import time
 from pathlib import Path
 
 log = logging.getLogger("beurs.tunnel")
-TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
+
+TOOLS_DIR: Path | None = None          # set from the config (data/tools); tests point it elsewhere
+REFRESH_DAYS = 45
+DOWNLOADS = {
+    ("Windows", "AMD64"): "cloudflared-windows-amd64.exe",
+    ("Windows", "x86"): "cloudflared-windows-386.exe",
+    ("Linux", "x86_64"): "cloudflared-linux-amd64",
+    ("Linux", "aarch64"): "cloudflared-linux-arm64",
+}
 
 
-def find_exe(name: str) -> str | None:
-    """Prefer the copy start.bat/start.sh downloaded into tools/, then PATH."""
-    for cand in (TOOLS_DIR / f"{name}.exe", TOOLS_DIR / name):
-        if cand.is_file():
-            return str(cand)
+def _exe_name() -> str:
+    return "cloudflared.exe" if os.name == "nt" else "cloudflared"
+
+
+def find_exe(name: str = "cloudflared") -> str | None:
+    """data/tools first, then a copy bundled in the exe, then PATH."""
+    dirs = [d for d in (TOOLS_DIR, Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else None) if d]
+    for d in dirs:
+        for cand in (d / f"{name}.exe", d / name):
+            if cand.is_file():
+                return str(cand)
     return shutil.which(name)
-URL_RE = re.compile(r"https://[A-Za-z0-9.-]+\.pinggy\.(?:link|online|io)\S*")
 
 
-class PinggyTunnel:
-    def __init__(self, local_port: int, token: str = "", region_host: str = "a.pinggy.io"):
+async def ensure_cloudflared() -> str | None:
+    """Download (or refresh) cloudflared into data/tools. Returns its path, or None if not possible."""
+    asset = DOWNLOADS.get((platform.system(), platform.machine()))
+    target = TOOLS_DIR / _exe_name() if TOOLS_DIR else None
+    if target and asset:
+        fresh = target.is_file() and time.time() - target.stat().st_mtime < REFRESH_DAYS * 86400
+        if not fresh:
+            import httpx
+            url = f"https://github.com/cloudflare/cloudflared/releases/latest/download/{asset}"
+            try:
+                log.warning("Downloading the latest cloudflared ...")
+                async with httpx.AsyncClient(timeout=120, follow_redirects=True) as http:
+                    r = await http.get(url)
+                    r.raise_for_status()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_suffix(".download")
+                tmp.write_bytes(r.content)
+                tmp.chmod(0o755)
+                tmp.replace(target)
+            except Exception as e:
+                log.error("Could not download cloudflared (%s) - using the copy we have, if any", e)
+    return find_exe()
+
+
+class CloudflareTunnel:
+    quick_re = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+    def __init__(self, local_port: int, token: str = "", hostname: str = "", download: bool = False):
         self.local_port = local_port
-        self.token = (token or os.environ.get("PINGGY_TOKEN", "")).strip()
-        self.host = region_host
+        self.token = (token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN", "")).strip()
+        self.hostname = hostname.strip().removeprefix("https://").rstrip("/")
+        self.download = download
         self.url: str | None = None
         self.status = "starting"
         self.connected_at: float | None = None
         self._proc: asyncio.subprocess.Process | None = None
         self._task: asyncio.Task | None = None
-        self.exe_name = "ssh"
+        self._health: asyncio.Task | None = None
 
-    url_re = URL_RE
-
-    def on_line(self, line: str) -> None:
-        pass
+    def command(self, exe: str | None = None) -> list[str]:
+        exe = exe or find_exe() or "cloudflared"
+        if self.token:
+            return [exe, "tunnel", "--no-autoupdate", "run"]          # token goes via TUNNEL_TOKEN
+        return [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.local_port}"]
 
     def env(self) -> dict | None:
-        return None
-
-    def command(self) -> list[str]:
-        user = f"{self.token}@" if self.token else ""
-        return [
-            find_exe("ssh") or "ssh", "-p", "443",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=" + os.devnull,
-            "-o", "ServerAliveInterval=30",
-            "-o", "ExitOnForwardFailure=yes",
-            "-T",
-            f"-R0:127.0.0.1:{self.local_port}",
-            f"{user}{self.host}",
-        ]
+        return {**os.environ, "TUNNEL_TOKEN": self.token} if self.token else None
 
     def info(self) -> dict:
-        return {
-            "url": self.url,
-            "status": self.status,
-            "persistent": bool(self.token),
-            "expires_in": (max(0, self.connected_at + 3600 - time.time())
-                           if self.connected_at and not self.token else None),
-        }
+        return {"url": self.url, "status": self.status, "persistent": bool(self.token), "expires_in": None}
 
     def start(self):
         self._task = asyncio.create_task(self._run())
+        if self.token and self.hostname:
+            self._health = asyncio.create_task(self._check())
 
     async def stop(self):
-        if self._task:
-            self._task.cancel()
+        for t in (self._task, self._health):
+            if t:
+                t.cancel()
         if self._proc and self._proc.returncode is None:
             self._proc.terminate()
 
     async def _run(self):
-        if not find_exe(self.exe_name):
-            self.status = f"{self.exe_name} not found - install it on this laptop (see README)"
+        exe = await ensure_cloudflared() if self.download else find_exe()
+        if not exe:
+            self.status = "cloudflared not found and could not be downloaded - check the internet connection"
             log.error(self.status)
             return
         backoff = 2
@@ -96,24 +125,19 @@ class PinggyTunnel:
             self.status = "connecting"
             try:
                 self._proc = await asyncio.create_subprocess_exec(
-                    *self.command(),
-                    env=self.env(),
-                    stdin=asyncio.subprocess.PIPE,  # keeps the session open; empty password if asked
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                )
+                    *self.command(exe), env=self.env(), stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
                 async for raw in self._proc.stdout:
                     line = raw.decode(errors="replace").strip()
                     if not line:
                         continue
-                    log.debug("tunnel: %s", line)
-                    self.on_line(line)
-                    m = self.url_re.search(line)
-                    if m and (self.url is None or self.status != "online"):
-                        self.url = m.group(0).rstrip(".,")
-                        self.status = "online"
-                        self.connected_at = time.time()
-                        backoff = 2
+                    log.debug("cloudflared: %s", line)
+                    if self.token and "Registered tunnel connection" in line and self.status != "online":
+                        # named tunnels print no URL; "online" once the public link itself answers (_check)
+                        self.status = "connector running - checking https://%s ..." % self.hostname
+                    m = self.quick_re.search(line)
+                    if m and not self.token and self.status != "online":
+                        self.url, self.status, self.connected_at, backoff = m.group(0), "online", time.time(), 2
                         log.warning("Public screen URL: %s/ticker", self.url)
                 await self._proc.wait()
             except asyncio.CancelledError:
@@ -125,134 +149,8 @@ class PinggyTunnel:
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 
-
-class TailscaleFunnel:
-    """Fixed, free URL https://<machine>.<tailnet>.ts.net via Tailscale Funnel.
-
-    Needs the Tailscale app installed and logged in on the laptop, and Funnel
-    allowed for the tailnet (Tailscale admin console - one-time setup).
-    """
-
-    def __init__(self, local_port: int):
-        self.local_port = local_port
-        self.url: str | None = None
-        self.status = "starting"
-        self._task: asyncio.Task | None = None
-
-    def info(self) -> dict:
-        return {"url": self.url, "status": self.status, "persistent": True, "expires_in": None}
-
-    def start(self):
-        self._task = asyncio.create_task(self._run())
-
-    @staticmethod
-    async def _cmd(*args: str, timeout: float = 30) -> tuple[int, str]:
-        exe = shutil.which("tailscale")
-        if not exe:
-            raise FileNotFoundError("tailscale not found - install Tailscale on this laptop")
-        p = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.STDOUT, stdin=asyncio.subprocess.DEVNULL)
-        out, _ = await asyncio.wait_for(p.communicate(), timeout)
-        return p.returncode, out.decode(errors="replace")
-
-    async def _run(self):
-        try:
-            code, out = await self._cmd("status", "--json")
-            if code != 0:
-                self.status = "Tailscale not running / not logged in"
-                log.error("%s: %s", self.status, out[:200])
-                return
-            dns = (json.loads(out).get("Self") or {}).get("DNSName", "").rstrip(".")
-            code, out = await self._cmd("funnel", "--bg", str(self.local_port))
-            if code != 0:
-                self.status = "Funnel failed - is Funnel enabled for your tailnet?"
-                log.error("%s\n%s", self.status, out[:400])
-                return
-            m = re.search(r"https://[A-Za-z0-9.-]+\.ts\.net", out)
-            self.url = m.group(0) if m else (f"https://{dns}" if dns else None)
-            self.status = "online" if self.url else "online (url unknown - see tailscale funnel status)"
-            log.warning("Public screen URL: %s/ticker", self.url)
-        except Exception as e:
-            self.status = f"Tailscale error: {e}"
-            log.error(self.status)
-
-    async def stop(self):
-        if self._task:
-            self._task.cancel()
-        try:
-            await self._cmd("funnel", "--https=443", "off", timeout=10)
-        except Exception:
-            pass
-
-
-class WormholeTunnel(PinggyTunnel):
-    """https://wormhole.bar - open-source ngrok alternative, free fixed subdomain
-    after `wormhole login` (GitHub). Command: wormhole http <port> --subdomain NAME"""
-
-    url_re = re.compile(r"https://[A-Za-z0-9.-]+\.wormhole\.bar\S*")
-
-    def __init__(self, local_port: int, subdomain: str = ""):
-        super().__init__(local_port)
-        self.subdomain = subdomain.strip()
-        self.exe_name = "wormhole"
-
-    def command(self) -> list[str]:
-        cmd = [find_exe("wormhole") or "wormhole", "http", str(self.local_port)]
-        if self.subdomain:
-            cmd += ["--subdomain", self.subdomain]
-        return cmd
-
-    def info(self) -> dict:
-        d = super().info()
-        d["persistent"] = bool(self.subdomain)
-        d["expires_in"] = None
-        return d
-
-
-class CloudflareTunnel(PinggyTunnel):
-    """Cloudflare Tunnel via `cloudflared`.
-
-    * token + hostname (named tunnel, set up once in the Cloudflare dashboard):
-        TUNNEL_TOKEN=<TOKEN> cloudflared tunnel --no-autoupdate run
-      -> fixed https://<hostname>; the public hostname in the dashboard must point
-         to http://127.0.0.1:<public_port>.
-    * no token (quick tunnel):
-        cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<public_port>
-      -> https://<random>.trycloudflare.com, new link on every start.
-    """
-
-    quick_re = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
-
-    def __init__(self, local_port: int, token: str = "", hostname: str = ""):
-        super().__init__(local_port)
-        self.token = (token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN", "")).strip()
-        self.hostname = hostname.strip().removeprefix("https://").rstrip("/")
-        self.exe_name = "cloudflared"
-        self.url_re = self.quick_re
-
-    def command(self) -> list[str]:
-        exe = find_exe("cloudflared") or "cloudflared"
-        if self.token:
-            return [exe, "tunnel", "--no-autoupdate", "run"]  # token goes via TUNNEL_TOKEN env
-        return [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.local_port}"]
-
-    def on_line(self, line: str) -> None:
-        # named tunnels print no URL; they are online once a connection registers
-        if self.token and "Registered tunnel connection" in line and self.status != "online":
-            self.status = "connector running - checking https://%s ..." % self.hostname
-
-    def env(self) -> dict | None:
-        if not self.token:
-            return None
-        return {**os.environ, "TUNNEL_TOKEN": self.token}
-
-    def start(self):
-        super().start()
-        if self.token and self.hostname:
-            self._health = asyncio.create_task(self._check())
-
     async def _check(self):
-        """Don't rely on log wording alone: ask the public URL itself every 20 s."""
+        """Ask the public link itself every 20 s instead of trusting log wording."""
         import httpx
         fails = 0
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as http:
@@ -272,34 +170,13 @@ class CloudflareTunnel(PinggyTunnel):
                 elif fails >= 3 and (self.status == "online" or self.status.startswith("connector running")):
                     self.url = None
                     self.status = (f"connector running, but https://{self.hostname} does not reach this app. "
-                                   f"Check in Cloudflare: (1) {self.hostname.split('.', 1)[-1]} uses Cloudflare nameservers (status Active), "
-                                   f"(2) the tunnel has a Published application route {self.hostname} -> HTTP localhost:{self.local_port}")
+                                   f"In Cloudflare, check that the tunnel has a route {self.hostname} -> "
+                                   f"http://127.0.0.1:{self.local_port}")
                 await asyncio.sleep(20 if fails == 0 or fails >= 3 else 7)
 
-    async def stop(self):
-        if getattr(self, "_health", None):
-            self._health.cancel()
-        await super().stop()
 
-    def info(self) -> dict:
-        d = super().info()
-        d["persistent"] = bool(self.token)
-        d["expires_in"] = None
-        return d
-
-
-def make_tunnel(cfg):
-    port = cfg.server.public_port
-    if cfg.tunnel.provider == "pinggy":
-        return PinggyTunnel(port, cfg.tunnel.pinggy_token, cfg.tunnel.pinggy_host)
-    if cfg.tunnel.provider == "cloudflare":
-        token = cfg.tunnel.cloudflare_token
-        token_file = cfg.base_dir / "cloudflare_token.txt"
-        if not token and not os.environ.get("CLOUDFLARE_TUNNEL_TOKEN") and token_file.exists():
-            token = token_file.read_text().strip()
-        return CloudflareTunnel(port, token, cfg.tunnel.cloudflare_hostname)
-    if cfg.tunnel.provider == "wormhole":
-        return WormholeTunnel(port, cfg.tunnel.wormhole_subdomain)
-    if cfg.tunnel.provider == "tailscale":
-        return TailscaleFunnel(port)
-    raise ValueError(cfg.tunnel.provider)
+def make_tunnel(cfg) -> CloudflareTunnel:
+    global TOOLS_DIR
+    TOOLS_DIR = cfg.data_dir / "tools"
+    return CloudflareTunnel(cfg.server.public_port, cfg.tunnel.cloudflare_token, cfg.tunnel.cloudflare_hostname,
+                            download=True)

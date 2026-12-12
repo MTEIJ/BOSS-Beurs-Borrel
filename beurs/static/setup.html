@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOSS Beurs Borrel - setup</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { overflow-y: auto; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { height: 44px; }
+  h1 { font-family: var(--serif); margin: 0; font-size: 30px; }
+  h2 { font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin: 30px 0 10px; }
+  p.lead { color: var(--muted); margin: 4px 0 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .mode { border: 2px solid var(--line); border-radius: 12px; padding: 14px; cursor: pointer; background: var(--panel-2); }
+  .mode b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .mode span { color: var(--muted); font-size: 14px; }
+  .mode.on { border-color: var(--gold); background: linear-gradient(160deg, rgba(243,201,105,.14), var(--panel-2)); }
+  .mode .tag { float: right; font-size: 11px; color: #1a0d00; background: var(--gold); border-radius: 999px; padding: 2px 8px; font-weight: 800; }
+  label { display: block; margin: 14px 0 6px; font-weight: 700; }
+  label small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  input { width: 100%; font: inherit; font-size: 17px; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: #0d0507; color: var(--text); }
+  input.pin { font-family: var(--mono); letter-spacing: .2em; max-width: 220px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .help { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .help a { color: var(--gold); }
+  .ok { color: var(--up); font-weight: 700; }
+  details summary { cursor: pointer; font-weight: 700; color: var(--gold); padding: 6px 0; }
+  .go { margin-top: 26px; width: 100%; padding: 16px; font-size: 20px; font-weight: 800; border: 0; border-radius: 14px; background: var(--up); color: #06210f; }
+  .go:disabled { opacity: .5; }
+  .err { background: rgba(255,84,104,.14); border: 1px solid var(--down); color: #ffd3d9; border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
+  .hidden { display: none !important; }
+  .center { text-align: center; padding: 60px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/static/logo.png" alt=""><h1>Beurs setup</h1></header>
+  <p class="lead" id="lead">Fill this in once. You can change it later via <b>Admin → Setup</b>.</p>
+  <div class="err hidden" id="problem"></div>
+
+  <div id="lock" class="card hidden">
+    <label>Admin PIN <small>needed to change the setup</small></label>
+    <input class="pin" id="lockPin" type="password" inputmode="numeric" autocomplete="off">
+    <div class="err hidden" id="lockErr"></div>
+    <button class="go" id="unlock">Open setup</button>
+  </div>
+
+  <form id="form" class="hidden" autocomplete="off">
+    <h2>1 · How do you sell?</h2>
+    <div class="modes" id="modes">
+      <div class="mode" data-mode="zettle-read"><span class="tag">ADVICE</span><b>💳 Tablet till</b><span>Bartenders sell on the BOSS Beurs Kassa app with the Zettle card reader.</span></div>
+      <div class="mode" data-mode="zettle-write"><b>📲 Zettle app</b><span>Keep using the normal Zettle app; the beurs changes the prices in Zettle.</span></div>
+      <div class="mode" data-mode="demo"><b>🎲 Demo</b><span>Try it out with made-up drinks and fake sales. No Zettle needed.</span></div>
+    </div>
+
+    <div id="zettleBox">
+      <h2>2 · Zettle</h2>
+      <div class="card">
+        <label>Zettle API key <small id="keySaved"></small></label>
+        <input id="key" type="password" placeholder="paste the key here">
+        <div class="help">Make one at <a href="https://my.zettle.com/apps/api-keys" target="_blank">my.zettle.com → API keys</a>.
+          For the tablet till: tick <b>READ:PURCHASE</b> and <b>READ:PRODUCT</b>. For the Zettle app also <b>WRITE:PRODUCT</b>.</div>
+      </div>
+    </div>
+
+    <h2><span id="pinNr">3</span> · PINs</h2>
+    <div class="card row2">
+      <div><label>Admin PIN <small>for the committee</small></label><input class="pin" id="adminPin" inputmode="numeric"></div>
+      <div><label>Till PIN <small>for the bartenders</small></label><input class="pin" id="tillPin" inputmode="numeric"></div>
+      <div class="help" style="grid-column:1/-1">Made up for you - change them if you like (6 digits or more). Write them down!</div>
+    </div>
+
+    <h2><span id="linkNr">4</span> · Online links <small style="text-transform:none;letter-spacing:0;color:var(--muted)">(optional)</small></h2>
+    <div class="card">
+      <details id="links">
+        <summary>Show the screen on phones, and use the till over eduroam (Cloudflare)</summary>
+        <label>Public link <small>screens for everyone</small></label>
+        <input id="pub" placeholder="boss-beurs.mteij.nl">
+        <label>Cloudflare tunnel token <small id="tokSaved"></small></label>
+        <input id="tok" type="password" placeholder="paste the token here">
+        <label>Private link <small>admin + tablet till, behind a Cloudflare login</small></label>
+        <input id="priv" placeholder="boss-kassa.mteij.nl">
+        <div class="row2">
+          <div><label>Access team name</label><input id="team" placeholder="mteijpe"></div>
+          <div><label>Access AUD tag</label><input id="aud" placeholder="64 characters"></div>
+        </div>
+        <div class="help">Step by step: see <b>docs/online-links.md</b> in the repository.</div>
+      </details>
+    </div>
+
+    <div class="err hidden" id="err"></div>
+    <button class="go" id="save" type="submit">Save &amp; start the beurs 🚀</button>
+  </form>
+
+  <div id="starting" class="center hidden"><h2>Starting the beurs…</h2><p class="lead">This takes a few seconds.</p></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let PIN = "", mode = "zettle-read";
+try { PIN = sessionStorage.getItem("beursPin") || ""; } catch (e) {}
+function show(id, on) { $(id).classList.toggle("hidden", !on); }
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll(".mode").forEach(el => el.classList.toggle("on", el.dataset.mode === m));
+  show("zettleBox", m !== "demo"); $("pinNr").textContent = m === "demo" ? 2 : 3; $("linkNr").textContent = m === "demo" ? 3 : 4;
+}
+$("modes").addEventListener("click", e => { const c = e.target.closest(".mode"); if (c) setMode(c.dataset.mode); });
+
+async function load() {
+  const r = await fetch("/api/setup", { headers: { "X-Admin-Pin": PIN } });
+  const d = await r.json();
+  if (!r.ok) { $("problem").textContent = d.detail || "Not allowed"; show("problem", true); return; }
+  if (d.locked) { show("lock", true); show("form", false); if (d.error) { $("problem").textContent = d.error; show("problem", true); } return; }
+  show("lock", false); show("form", true);
+  if (d.problem) { $("problem").textContent = d.problem; show("problem", true); }
+  if (d.first_time) $("lead").innerHTML = "Welcome! 🍻 Fill this in once and the beurs starts. You can change it later via <b>Admin → Setup</b>.";
+  setMode(d.first_time ? "zettle-read" : d.mode);
+  $("keySaved").innerHTML = d.has_zettle_key ? '<span class="ok">✓ saved - leave empty to keep it</span>' : "";
+  $("tokSaved").innerHTML = d.has_tunnel_token ? '<span class="ok">✓ saved - leave empty to keep it</span>' : "";
+  $("adminPin").value = d.admin_pin; $("tillPin").value = d.till_pin;
+  $("pub").value = d.public_hostname; $("priv").value = d.private_hostname; $("team").value = d.access_team; $("aud").value = d.access_aud;
+  if (d.public_hostname || d.private_hostname) $("links").open = true;
+}
+$("unlock").onclick = () => { PIN = $("lockPin").value.trim(); load().then(() => { if (!$("lock").classList.contains("hidden")) { $("lockErr").textContent = "Wrong PIN"; show("lockErr", true); } }); };
+$("lockPin").addEventListener("keydown", e => { if (e.key === "Enter") $("unlock").click(); });
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault(); show("err", false); $("save").disabled = true; $("save").textContent = mode === "demo" ? "Saving…" : "Checking the Zettle key…";
+  const body = { mode, zettle_api_key: $("key").value, admin_pin: $("adminPin").value, till_pin: $("tillPin").value,
+    public_hostname: $("pub").value, cloudflare_tunnel_token: $("tok").value, private_hostname: $("priv").value,
+    access_team: $("team").value, access_aud: $("aud").value };
+  try {
+    const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Pin": PIN }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+    try { sessionStorage.setItem("beursPin", body.admin_pin); } catch (e) {}
+    show("form", false); show("starting", true); waitForBeurs();
+  } catch (err) { $("err").textContent = err.message; show("err", true); }
+  $("save").disabled = false; $("save").textContent = "Save & start the beurs 🚀";
+});
+async function waitForBeurs() {
+  for (let i = 0; i < 120; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { const r = await fetch("/api/state?history=false"); if (r.ok) { location.href = "/admin"; return; } } catch (e) {}
+  }
+  location.reload();
+}
+load();
+</script>
+</body>
+</html>

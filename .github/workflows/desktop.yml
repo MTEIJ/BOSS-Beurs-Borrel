@@ -1,0 +1,94 @@
+name: Desktop app (BOSS-Beurs.exe)
+
+# Tests the beurs, builds BOSS-Beurs.exe for Windows and publishes it as a GitHub Release.
+# The exe updates itself from these releases (Admin > "Update now").
+# Runs on every change to the beurs, and once a month so security fixes in the Python packages
+# reach the bar laptop without anyone touching the code. No release is made when a test fails.
+
+on:
+  push:
+    branches: [main]
+    paths: ["beurs/**", "run.py", "requirements*.txt", "tests/**", ".github/workflows/desktop.yml"]
+  schedule:
+    - cron: "17 4 1 * *"          # 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: write                 # needed to create the release
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    env:
+      VERSION: 2.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -r requirements.txt pyinstaller pillow
+
+      - name: Version and icon
+        shell: python
+        run: |
+          import os, pathlib
+          from PIL import Image
+          v = os.environ["VERSION"]
+          pathlib.Path("beurs/__init__.py").write_text(f'"""BOSS Beurs Borrel - drink stock exchange."""\n__version__ = "{v}"\n')
+          img = Image.open("beurs/static/logo.png").convert("RGBA")
+          side = max(img.size)
+          sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+          sq.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
+          sq.save("boss.ico", sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
+
+      - name: Build exe
+        run: >
+          pyinstaller run.py --name BOSS-Beurs --onefile --noconsole --noconfirm --icon boss.ico
+          --add-data "beurs/static;beurs/static"
+          --collect-submodules uvicorn --collect-all webview --hidden-import beurs.main
+
+      - name: Smoke test (starts and shows the setup page)
+        shell: pwsh
+        run: |
+          $home_dir = Join-Path $env:RUNNER_TEMP "beurs-test"
+          New-Item -ItemType Directory -Force $home_dir | Out-Null
+          $env:BOSS_HOME = $home_dir
+          $p = Start-Process -FilePath "dist/BOSS-Beurs.exe" -ArgumentList "--headless" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try { $r = Invoke-WebRequest "http://127.0.0.1:8000/setup" -UseBasicParsing -TimeoutSec 2; $ok = $r.StatusCode -eq 200 } catch {}
+          }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { Get-Content (Join-Path $home_dir "data/beurs.log") -ErrorAction SilentlyContinue; throw "The exe did not start" }
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beurs-v${{ env.VERSION }}
+          name: BOSS Beurs ${{ env.VERSION }}
+          make_latest: "true"
+          files: dist/BOSS-Beurs.exe
+          body: |
+            The beurs program for the bar laptop (Windows).
+
+            **First time:** download `BOSS-Beurs.exe`, put it in its own folder (e.g. `Documents\BOSS Beurs`) and double-click it.
+            Windows may say "Windows protected your PC": click **More info → Run anyway** (the program isn't code-signed).
+            The setup page opens; fill it in once.
+
+            **Updating:** the program tells you when a new version is out (Admin → "Update now").
+
+            Built from commit ${{ github.sha }}.

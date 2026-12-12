@@ -66,13 +66,14 @@
   <img src="/static/logo.png" alt="BOSS" style="height:70px">
   <p>Admin PIN</p>
   <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" autofocus>
-  <p class="muted" style="font-size:13px">The PIN is shown in the black start window ("Admin PIN: ...") and in config.yaml.</p>
+  <p class="muted" style="font-size:13px">Forgot the PIN? It is in the .env file next to the program (ADMIN_PIN).</p>
   <button class="btn go" id="loginBtn">Open</button>
   <p class="muted" id="loginErr"></p>
 </div>
 
 <div id="main" hidden>
   <header><img src="/static/logo.png" alt=""><h1>Beurs admin</h1><button class="btn small" id="fsBtn" title="Full screen" style="background:rgba(0,0,0,.3)">⛶ Full screen</button><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
+  <div class="msg" id="updateBar" hidden style="margin:10px 16px 0"></div>
   <div class="wrap">
     <section>
       <h2>Market</h2>
@@ -91,6 +92,7 @@
         <label>Crash depth<span>−<input class="set num" id="setDepth" inputmode="decimal"> %</span><small>100 = down to the min price</small></label>
         <label>Crash length<span><input class="set num" id="setCrashLen" inputmode="numeric"> sec</span></label>
         <label>Profit guard<span>−<input class="set num" id="setGuard" inputmode="decimal" placeholder="off"> %</span><small>random crashes stop below this</small></label>
+        <label>Cash on the till<span><input type="checkbox" class="set" id="setCash"></span><small>off = card only</small></label>
         <span class="muted" id="setMsg"></span>
       </div>
     </section>
@@ -162,7 +164,7 @@
     <section>
       <h2>Screens</h2>
       <div class="row">
-        <a href="/ticker" target="_blank">TV ticker</a> · <a href="/pos" target="_blank">Till (Kassa)</a>
+        <a href="/ticker" target="_blank">📺 TV ticker</a> · <a href="/pos" target="_blank">🧾 Till (Kassa)</a> · <a href="/setup">⚙️ Setup (Zettle key, PINs, links)</a>
       </div>
       <p class="muted" style="font-size:13px">On the TV: open the ticker, press F11 for full screen, click "Enable sound" once for the crash siren.</p>
     </section>
@@ -230,16 +232,18 @@ async function loadSettings() {
     const st = await (await fetch("/api/admin/settings", { headers: { "X-Admin-Pin": PIN } })).json();
     $("setRound").value = st.round_seconds; $("setDepth").value = st.crash_depth_pct; $("setCrashLen").value = st.crash_seconds;
     $("setGuard").value = st.guard_pct == null ? "" : Math.abs(st.guard_pct);
+    $("setCash").checked = !!st.till_cash;
   } catch (e) {}
 }
 document.addEventListener("change", async (e) => {
   const el = e.target;
   if (el.classList.contains("set")) {
-    const v = num(el.value), body = {};
+    const v = el.type === "checkbox" ? 0 : num(el.value), body = {};
+    if (el.id === "setCash") body.till_cash = el.checked;
     if (el.id === "setRound") body.round_seconds = v; if (el.id === "setDepth") body.crash_depth_pct = v;
     if (el.id === "setCrashLen") body.crash_seconds = v;
     if (el.id === "setGuard") { if (v == null) body.guard_off = true; else body.guard_pct = v; }
-    try { if (Number.isNaN(v)) throw new Error("not a number"); await post("/api/admin/settings", body); flashInput(el, true); $("setMsg").textContent = "Saved (also in config.yaml)"; }
+    try { if (Number.isNaN(v)) throw new Error("not a number"); await post("/api/admin/settings", body); flashInput(el, true); $("setMsg").textContent = "Saved"; }
     catch (err) { flashInput(el, false); $("setMsg").textContent = "Not saved: " + err.message; }
   }
   if (el.classList.contains("fi")) {
@@ -424,7 +428,23 @@ function drawPnl(now, cur) {
     x.lineTo(X(t1), Y(0)); x.lineTo(X(t0), Y(0)); x.closePath(); x.fillStyle = col + "33"; x.fill(); x.restore();
   }
 }
+async function checkUpdate() {
+  try {
+    const u = await api("/api/admin/update");
+    if (!u.latest || !u.latest.newer) return;
+    const bar = $("updateBar"); bar.hidden = false;
+    bar.innerHTML = u.can_update
+      ? `🎉 New version <b>${esc(u.latest.version)}</b> is out. <button class="btn small" id="updBtn">Update now</button> <span class="muted">(close the beurs first; the program restarts)</span>`
+      : `🎉 New version <b>${esc(u.latest.version)}</b> is out: <a href="${esc(u.latest.page)}" target="_blank">download it</a>.`;
+    if ($("updBtn")) $("updBtn").onclick = async () => {
+      $("updBtn").disabled = true; $("updBtn").textContent = "Downloading…";
+      try { await post("/api/admin/update", {}); bar.textContent = "Updated - the program restarts in a moment."; }
+      catch (err) { bar.textContent = "Update failed: " + err.message; }
+    };
+  } catch (e) {}
+}
 async function loadInfo() {
+  checkUpdate();
   const info = await api("/api/admin/info");
   $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">⚠ ${esc(w)}</div>`).join("") +
     (info.skipped && info.skipped.length ? `<div class="msg" style="margin-top:8px">Not on the beurs (no fixed price in Zettle): ${esc(info.skipped.join(", "))}</div>` : "");
@@ -464,7 +484,7 @@ async function tick() {
   const manual = true;
   $("manualNote").innerHTML = (s.mode === "demo" ? "Demo mode: + adds simulated sales. " : "Sales come in from Zettle automatically; use + / − only to correct the count. ") +
     "<b>Fixed €</b>: type a price to pin it (0 = free keg), clear it to go back to the market price - not saved after a restart. " +
-    "<b>Min / Max / Cost</b>: saved in item_settings.txt. Press Enter or click elsewhere to save; the field turns green when saved.";
+    "<b>Min / Max / Cost</b>: saved for next time. Press Enter or click elsewhere to save; the field turns green when saved.";
   const q = $("search").value.trim().toLowerCase();
   const on = s.drinks.filter(d => !d.hidden).length;
   $("onCount").textContent = `${on} of ${s.drinks.length} items on the beurs`;

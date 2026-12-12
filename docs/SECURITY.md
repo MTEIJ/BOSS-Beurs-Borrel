@@ -40,9 +40,9 @@ Tests for these are in `tests/test_security.py`.
    (⋮ → Lock) and the laptop when unattended.
 3. **Zettle API key:** with the till app, use a key with only **READ:PURCHASE + READ:PRODUCT**
    (`mode: zettle-read`). Revoke keys with WRITE:PRODUCT on my.zettle.com if they're no longer needed.
-   `zettle_api_key.txt` lives only on the bar laptop.
+   The key lives only in `.env` on the bar laptop.
 4. **Cloudflare tunnel token:** it was shared in a chat during setup – **rotate it** (Cloudflare →
-   Tunnels → boss-beurs → Rotate token) and put the new one in `cloudflare_token.txt` / `CLOUDFLARE_TUNNEL_TOKEN`.
+   Tunnels → boss-beurs → Rotate token) and paste the new one in the setup page.
 5. **GitHub:** the repository can be public: it contains no secrets. The app's signing key lives only in
    the GitHub Secrets `KASSA_KEYSTORE_B64` / `KASSA_KEYSTORE_PASSWORD` (and in the board's password manager);
    the tablet app only accepts updates signed with it. The GitHub token for the Zettle SDK has only
@@ -51,31 +51,29 @@ Tests for these are in `tests/test_security.py`.
 7. **Reconcile** card payments: after the borrel, compare the "card" total in the CSV export with the
    Zettle report for that evening.
 
-## Private link on eduroam (one-time setup)
+## Private link on eduroam
 
-1. **Cloudflare Access first.** dash.cloudflare.com → Zero Trust → Access → Applications → *Add an
-   application* → *Self-hosted*. Name `BOSS Kassa`, domain `boss-kassa.mteij.nl`, session duration e.g.
-   7 days. Policy: *Allow*, include *Emails* = the BoCo members' addresses and one bar address for the
-   tablet. Login method: *One-time PIN* (code by e-mail).
-2. Copy the application's **Application Audience (AUD) Tag** to `server.access_aud` in `config.yaml`, and
-   your Zero Trust **team name** (`<team>.cloudflareaccess.com`, under Settings) to `server.access_team`.
-3. **Then the route.** Networks → Tunnels → boss-beurs → *Published application routes* → add
-   `boss-kassa.mteij.nl` → `http://127.0.0.1:8000`. Set `server.private_hostname: boss-kassa.mteij.nl`.
-4. Restart the app. In the tablet app, use **Change server** → `https://boss-kassa.mteij.nl`, log in
-   once with the bar e-mail code, then the till PIN. Admin works from any device at
-   `https://boss-kassa.mteij.nl/admin` (Access login + admin PIN).
+Step by step in [online-links.md](online-links.md). The app checks the Cloudflare Access login itself too:
+anything that arrives through the tunnel without a valid Access token is refused, also when Access is
+forgotten or misconfigured.
 
-The app checks the Access login itself too: anything that arrives through the tunnel without a valid
-Access token is refused (also when Access is forgotten or misconfigured). The TV uses the public
-link (`https://boss-beurs.mteij.nl/ticker`). Everything needs internet, but so do card payments.
+## Where secrets live
+
+| What | Where |
+|---|---|
+| Zettle API key, Cloudflare tunnel token, admin + till PIN | `.env` next to the program (git-ignored, written by the setup page) |
+| Item layout, settings, exports, backups | `data/` next to the program (git-ignored) |
+| Tablet app signing key | GitHub Secrets + the board's password manager |
+
+The setup page only works on the laptop itself (never through the tunnel) and needs the admin PIN once one is set.
 
 ## Privacy (AVG/GDPR)
 
 | Data | Where | Personal data? |
 |---|---|---|
-| Sales (time, item, price, cash/card, payment reference) | Memory + CSV in `exports/` on the laptop | No – not linked to a person |
+| Sales (time, item, price, cash/card, payment reference) | Memory + CSV in `data/exports/` on the laptop | No – not linked to a person |
 | Card payments | Zettle/PayPal (your existing payment provider) | Yes, but processed by Zettle as before; the beurs system stores no card data |
-| Product library backup (`backups/`) | Laptop | No |
+| Product library backup (`data/backups/`) | Laptop | No |
 | Public screen (`/ticker`) | Via Cloudflare | Shows no personal data; Cloudflare sees visitors' IP addresses as part of its service |
 | Admin/till PIN attempts | Laptop log (console) | IP address of the device, not stored to file |
 | Cloudflare Access login | Cloudflare | E-mail address of BoCo members / bar account (login log at Cloudflare) |
@@ -90,10 +88,11 @@ privacy statement lists service providers. Keep the CSV exports like other bar a
   mode on a network of your own. With the private link everything is HTTPS.
 - If the internet or Cloudflare is down during a borrel, the till can't reach the laptop (card payments
   wouldn't work then either).
-- Cash is off by default (`server.till_cash: false`), so the till can't book cash sales. If you switch it on,
+- Cash is off by default (admin → settings), so the till can't book cash sales. If you switch it on,
   someone with the till PIN could book fake cash sales; that only affects the statistics, not money.
   Card payments always go through Zettle and can be reconciled.
-- `start.bat` downloads the latest `uv` and `cloudflared` from GitHub (HTTPS) without pinned versions or
-  checksums; Python packages are not pinned. Pinning is a possible next step.
+- `BOSS-Beurs.exe` isn't code-signed (Windows shows a SmartScreen warning the first time). It and its
+  self-updates come only from this repository's GitHub releases over HTTPS. `cloudflared` is downloaded
+  from Cloudflare's GitHub releases. Only BoCo members should have write access to the repository.
 - The beurs does not check age: the bar keeps checking ID (NIX18) as usual. Crashes encourage buying
-  quickly – keep them short and in line with the association's alcohol policy (see also README: Alcoholwet).
+  quickly – keep them short and in line with the association's alcohol policy (see [how-it-works.md](how-it-works.md)).

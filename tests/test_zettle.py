@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from beurs.config import Override, load_config
+from beurs.config import Override, default_config
 from beurs.market import Market
 from beurs.sync import ZettleBridge
 from beurs.zettle import ZettleClient, ZettleError, client_id_from_key
@@ -88,7 +88,7 @@ class FakeZettle:
 
 @pytest.fixture
 def setup(tmp_path):
-    cfg = load_config(ROOT / "config.example.yaml")
+    cfg = default_config(tmp_path)
     cfg.mode = "zettle-write"
     cfg.market.noise = 0
     cfg.market.jitter = 0

@@ -1,0 +1,55 @@
+# 🚀 Getting started
+
+## What you need
+
+- The **bar laptop** (Windows 10 or 11) with internet.
+- The **TV**, connected to the laptop (HDMI) or showing the public link.
+- The **Android tablet** with the Zettle card reader and the *BOSS Beurs Kassa* app ([tablet app](tablet-app.md)).
+- The **Zettle API key** of BOSS (ask the treasurer / previous BoCo).
+
+## First time on a laptop
+
+1. Download **`BOSS-Beurs.exe`** from the [latest release](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest).
+2. Make a folder, e.g. `Documents\BOSS Beurs`, and put the exe in it. Everything the program saves stays in that folder.
+3. Double-click it. Windows may say *"Windows protected your PC"* → **More info → Run anyway** (the program isn't code-signed).
+4. The **setup page** opens:
+   - **How do you sell?** Pick **Tablet till** (recommended): bartenders sell on the tablet app.
+     *Zettle app* keeps the normal Zettle app and pushes the beurs prices into Zettle. *Demo* is for trying things out.
+   - **Zettle API key**: paste it. The page checks it with Zettle right away.
+   - **PINs**: made up for you. The **admin PIN** is for the committee, the **till PIN** for the bartenders. Write them down.
+   - **Online links** (optional): see [online links](online-links.md).
+5. **Save & start**. The admin screen opens.
+
+Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you're set.
+
+## A borrel, start to finish
+
+| When | What |
+|---|---|
+| Before | Start `BOSS-Beurs.exe`. Check the **items** in admin: tick off what you don't sell tonight, drag them in the order you like (the till uses the same order and folders). |
+| Before | Free keg? Type `0` in **Fixed €** for that drink. |
+| Doors open | **Open market**. Open the 📺 TV ticker, press F11, click **Sound** once (for the crash siren). |
+| During | Prices change every 2 minutes. Random crashes happen by themselves; the 💥 **Crash** button starts one right away. |
+| During | The tablet shows the same prices as the TV. A changed price during an order? The till asks before charging. |
+| End | **Close market**. Prices go back to normal; the evening is saved as CSV in `data/exports`. |
+
+## After the borrel
+
+- `data/exports/…-sales.csv`: every sale (time, item, price, card/cash, Zettle payment reference).
+- `data/exports/…-summary.csv`: per item: sold, takings, takings at normal prices, margin.
+- Compare the **card** total with the Zettle report of that evening.
+
+## Changing things later
+
+- **Admin → ⚙️ Setup**: Zettle key, PINs, links, mode (needs the admin PIN, only on the laptop itself).
+- **Admin → settings**: price round, crash depth and length, profit guard, cash on the till.
+- Forgot the admin PIN? It's in the `.env` file in the program folder (`ADMIN_PIN=`).
+
+## Something's wrong
+
+| Problem | Fix |
+|---|---|
+| Setup says Zettle doesn't accept the key | Make a new key on my.zettle.com → API keys (see the setup page for the boxes to tick). |
+| The tablet can't connect | Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
+| The public link doesn't work | See the status in admin; check the Cloudflare routes ([online links](online-links.md)). |
+| The program closed by itself | Look in `data/beurs.log`, or ask the IT person of the BoCo. |

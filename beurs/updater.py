@@ -1,0 +1,87 @@
+"""Self-update for BOSS-Beurs.exe from the GitHub releases of this repository.
+
+Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs.exe attached;
+the admin page offers "Update now" while the market is closed. The running exe renames itself to
+BOSS-Beurs.old.exe (allowed on Windows), the new one takes its name and is started.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from pathlib import Path
+
+import httpx
+
+from . import __version__
+
+log = logging.getLogger("beurs.updater")
+REPO = os.environ.get("BOSS_UPDATE_REPO", "MTEIJ/BOSS-Beurs-Borrel")
+ASSET = "BOSS-Beurs.exe"
+TAG = "beurs-v"
+
+
+def can_update() -> bool:
+    return bool(getattr(sys, "frozen", False)) and os.name == "nt"
+
+
+def build_number(version: str) -> int:
+    try:
+        return int(version.rsplit(".", 1)[-1])
+    except ValueError:
+        return 0
+
+
+async def latest() -> dict | None:
+    """Newest desktop release, or None (offline, none yet, or not newer)."""
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={"Accept": "application/vnd.github+json"}) as http:
+            r = await http.get(f"https://api.github.com/repos/{REPO}/releases", params={"per_page": 30})
+            r.raise_for_status()
+    except Exception as e:
+        log.info("Update check failed: %s", e)
+        return None
+    for rel in r.json():
+        tag = rel.get("tag_name", "")
+        if rel.get("draft") or rel.get("prerelease") or not tag.startswith(TAG):
+            continue
+        asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
+        if not asset:
+            continue
+        version = tag[len(TAG):]
+        return {"version": version, "newer": build_number(version) > build_number(__version__),
+                "url": asset["browser_download_url"], "page": rel.get("html_url", "")}
+    return None
+
+
+async def install(info: dict) -> Path:
+    """Download the new exe next to the running one and swap them. Returns the path to start."""
+    if not can_update():
+        raise RuntimeError("Self-update only works in BOSS-Beurs.exe on Windows")
+    exe = Path(sys.executable).resolve()
+    new, old = exe.with_name("BOSS-Beurs.new.exe"), exe.with_name("BOSS-Beurs.old.exe")
+    async with httpx.AsyncClient(timeout=300, follow_redirects=True) as http:
+        r = await http.get(info["url"])
+        r.raise_for_status()
+        host = r.url.host or ""
+        if not (host == "github.com" or host.endswith(".github.com") or host.endswith(".githubusercontent.com")):
+            raise RuntimeError(f"unexpected download host {host}")
+    if len(r.content) < 5_000_000 or r.content[:2] != b"MZ":
+        raise RuntimeError("the download does not look like the BOSS-Beurs program")
+    new.write_bytes(r.content)
+    if old.exists():
+        old.unlink()
+    exe.rename(old)
+    new.rename(exe)
+    log.warning("Updated to %s", info["version"])
+    return exe
+
+
+def cleanup_old() -> None:
+    """Remove BOSS-Beurs.old.exe left by the previous update."""
+    if can_update():
+        old = Path(sys.executable).resolve().with_name("BOSS-Beurs.old.exe")
+        try:
+            old.unlink(missing_ok=True)
+        except OSError:
+            pass

@@ -59,7 +59,7 @@ class ZettleClient:
         self.api_key = api_key.strip()
         self.client_id = client_id or client_id_from_key(self.api_key) or ""
         if not self.client_id:
-            raise ZettleError("Could not find the client ID in the API key. Fill in zettle.client_id in config.yaml.")
+            raise ZettleError("Could not find the client ID in the API key. Set ZETTLE_CLIENT_ID in .env.")
         self.http = http or httpx.AsyncClient(timeout=15)
         self.oauth_url = oauth_url.rstrip("/")
         self.purchase_url = purchase_url.rstrip("/")

@@ -1,32 +1,34 @@
-# secrets & local settings - never commit
+# Your own setup - never commit
+.env
+data/
+KASSA-SIGNING-SECRETS.txt
+*.p12
+*.keystore
+*.keystore.old
+
+# Old setups (moved into .env + data/ automatically on the next start)
 config.yaml
 zettle_api_key.txt
 cloudflare_token.txt
-# portable Python + cloudflared, downloaded by start.bat / start.sh
-tools/
-.env
-# price backups (contain your product library)
+hidden_items.txt
+item_settings.txt
+item_order.txt
 backups/
-# python
+exports/
+cache/
+tools/
+
+# Python
 __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
-# CSV exports and cached product photos
-exports/
-cache/
-# your own list of items that are off the beurs
-hidden_items.txt
-item_settings.txt
-item_order.txt
+build/
+dist/
+*.spec
+
 # Android build output
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
-
-# tablet app signing key (goes in GitHub Secrets, never in git)
-KASSA-SIGNING-SECRETS.txt
-*.p12
-*.keystore
-*.keystore.old

@@ -75,7 +75,7 @@
   .menu .ver { color: var(--muted); font-size: 12px; padding: 6px 14px 4px; }
   #mUpdate { color: var(--gold); font-weight: 800; }
   .iconbtn { position: relative; }
-  .iconbtn.dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+  .iconbtn.has-update::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
   #login { display: grid; place-items: center; height: 100vh; text-align: center; }
   #login input { font-size: 26px; text-align: center; letter-spacing: .3em; padding: 12px; border-radius: 12px; border: 1px solid #555; background: #1b0e12; color: #fff; width: 220px; margin: 14px 0; }
   .closedbar { background: rgba(243,201,105,.15); color: var(--gold); text-align: center; font-size: 13px; padding: 4px; display: none; }
@@ -337,7 +337,7 @@ $("menu").addEventListener("click", e => {
   if (a === "update" && APP) { if (cart.size || busy) alertBox("Finish or clear the current order first."); else Kassa.updateNow(); }
 });
 /* built-in updater (tablet app) */
-window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "⬆️ Update app to " + v; $("menuBtn").classList.add("dot"); };
+window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "⬆️ Update app to " + v; $("menuBtn").classList.add("has-update"); };
 window.kassaUpdating = (v) => overlay("⬆️", "Updating the app to " + v, "", "The app restarts in a moment. If it closes, open BOSS Beurs Kassa again.", true);
 window.kassaUpdateFailed = (e) => overlay("⚠️", "Update failed", "", String(e), true);
 if (APP) {

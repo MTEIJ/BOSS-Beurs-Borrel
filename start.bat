@@ -1,14 +1,13 @@
 @echo off
 REM ============================================================
-REM  BOSS Beurs Borrel - double-click to start (Windows)
-REM  First run: downloads a portable Python + cloudflared into
-REM  the tools folder (nothing is installed on the PC), then
-REM  asks a few setup questions. After that it just starts.
+REM  BOSS Beurs Borrel from source (for developers).
+REM  Drafters: use BOSS-Beurs.exe from the GitHub Releases page instead.
+REM  First run downloads a portable Python into data\tools (nothing is installed).
 REM ============================================================
 setlocal
 cd /d "%~dp0"
 title BOSS Beurs Borrel
-set "TOOLS=%~dp0tools"
+set "TOOLS=%~dp0data\tools"
 if not exist "%TOOLS%" mkdir "%TOOLS%"
 
 if not exist "%TOOLS%\uv.exe" (
@@ -17,13 +16,6 @@ if not exist "%TOOLS%\uv.exe" (
 )
 if not exist "%TOOLS%\uv.exe" goto :failed
 
-if not exist "%TOOLS%\cloudflared.exe" (
-  echo  Downloading cloudflared for the public link ^(one time^)...
-  powershell -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile '%TOOLS%\cloudflared.exe'"
-)
-if not exist "%TOOLS%\cloudflared.exe" echo  cloudflared download failed - the screens will only work on the local Wi-Fi.
-
-REM keep Python and all packages inside the project folder
 set "UV_PYTHON_INSTALL_DIR=%TOOLS%\python"
 set "UV_CACHE_DIR=%TOOLS%\cache"
 set "UV_PYTHON_PREFERENCE=only-managed"

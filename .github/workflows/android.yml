@@ -1,15 +1,14 @@
 name: Android app (BOSS Beurs Kassa)
 
 # Builds the till app for the Android tablet and publishes it as a GitHub Release
-# with the APK attached. Latest version: <repo>/releases/latest
-# (on the tablet: open that page, tap the .apk, install).
+# (kassa-v1.0.<n>) with the APK attached. See docs/tablet-app.md.
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   ZETTLE_CLIENT_ID       - Client ID of the "Payments SDK for Android" app on developer.zettle.com
 #   ZETTLE_PACKAGES_TOKEN  - GitHub personal access token (classic) with only read:packages
 #                            (Zettle publishes its SDK on GitHub Packages, which requires a token)
 #   KASSA_KEYSTORE_B64       - the app's .p12 signing key, base64 (never put it in the repo)
 #   KASSA_KEYSTORE_PASSWORD  - its password
-# The tablet app checks this repository's latest release and updates itself (built-in updater).
+# The tablet app finds the newest kassa-v release itself and updates (built-in updater).
 
 on:
   push:
@@ -82,7 +81,7 @@ jobs:
         with:
           tag_name: kassa-v1.0.${{ github.run_number }}
           name: BOSS Beurs Kassa 1.0.${{ github.run_number }}
-          make_latest: "true"
+          make_latest: "false"   # the "Latest" badge is for the desktop exe
           body: |
             Till app for the bar tablet (Zettle card reader).
 

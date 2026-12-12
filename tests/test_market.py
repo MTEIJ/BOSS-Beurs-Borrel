@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from beurs.config import ConfigError, load_config
+from beurs.config import ConfigError, config_from_dict, default_config
 from beurs.market import Market
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,10 +19,7 @@ class Clock:
 
 @pytest.fixture
 def cfg(tmp_path):
-    # copy, so local files next to the real config (token files) don't leak in
-    p = tmp_path / "config.yaml"
-    p.write_text((ROOT / "config.example.yaml").read_text(encoding="utf-8"), encoding="utf-8")
-    return load_config(p)
+    return default_config(tmp_path)
 
 
 def make(cfg, **market):
@@ -34,17 +31,15 @@ def make(cfg, **market):
     return m, clock
 
 
-def test_example_config_is_valid(cfg):
-    assert cfg.mode == "demo"
-    # only the reminders to set proper PINs (the example ships with 1234)
+def test_default_config_is_valid(cfg):
+    assert cfg.mode == "demo" and len(cfg.drinks) == 12
+    # only the reminders to set proper PINs (the default is 1234)
     assert all("PIN" in w for w in cfg.warnings)
 
 
 def test_bad_config(tmp_path):
-    p = tmp_path / "c.yaml"
-    p.write_text("drinks:\n  - {id: a, name: A, base: 1, floor: 2, ceiling: 3, step: .1}\n")
     with pytest.raises(ConfigError):
-        load_config(p)
+        config_from_dict({"drinks": [dict(id="a", name="A", base=1, floor=2, ceiling=3, step=.1)]}, tmp_path)
 
 
 def test_demand_raises_price_within_limits(cfg):

@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
-import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -21,24 +21,29 @@ object Updater {
 
     private const val TAG = "KassaUpdater"
 
-    /** Newest release, or null when none / offline / no updater configured. Call off the UI thread. */
+    /** Newest till-app release (tag kassa-v1.0.<versionCode>), or null when none / offline. Call off the UI thread. */
     fun latest(): Release? {
         val repo = BuildConfig.UPDATE_REPO
         if (repo.isBlank()) return null
-        val c = URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection
+        // the repo also has desktop releases, so look through the list instead of "latest"
+        val c = URL("https://api.github.com/repos/$repo/releases?per_page=30").openConnection() as HttpURLConnection
         return try {
             c.connectTimeout = 10_000
             c.readTimeout = 15_000
             c.setRequestProperty("Accept", "application/vnd.github+json")
             if (c.responseCode != 200) return null
-            val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val tag = j.optString("tag_name")                       // kassa-v1.0.<versionCode>
-            val code = tag.substringAfterLast('.').toIntOrNull() ?: return null
-            val assets = j.optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) {
-                    return Release(code, tag.removePrefix("kassa-v"), a.getString("browser_download_url"))
+            val list = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+            for (r in 0 until list.length()) {
+                val j = list.getJSONObject(r)
+                val tag = j.optString("tag_name")
+                if (!tag.startsWith("kassa-v") || j.optBoolean("draft") || j.optBoolean("prerelease")) continue
+                val code = tag.substringAfterLast('.').toIntOrNull() ?: continue
+                val assets = j.optJSONArray("assets") ?: continue
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk")) {
+                        return Release(code, tag.removePrefix("kassa-v"), a.getString("browser_download_url"))
+                    }
                 }
             }
             null
