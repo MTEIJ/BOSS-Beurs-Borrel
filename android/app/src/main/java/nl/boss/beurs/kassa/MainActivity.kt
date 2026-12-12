@@ -89,7 +89,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The local setup page (about:blank) may only set the laptop address. */
-    private fun onSetupPage(): Boolean = currentUrl.startsWith("about:") || currentUrl.startsWith("data:")
+    @Volatile private var setupShown = false
+    private fun onSetupPage(): Boolean = setupShown
+
+    /** Open the till page of the laptop (leaves the setup page). */
+    private fun openServer(server: String) {
+        setupShown = false
+        web.loadUrl("$server/pos")
+    }
 
     private val prefs by lazy { getSharedPreferences("kassa", Context.MODE_PRIVATE) }
 
@@ -156,7 +163,7 @@ class MainActivity : ComponentActivity() {
         })
 
         val server = prefs.getString("server", null)
-        if (server.isNullOrBlank()) showSetup(null) else web.loadUrl("$server/pos")
+        if (server.isNullOrBlank()) showSetup(null) else openServer(server)
 
         checkUpdate(installNow = true)                  // newest version straight away when the app starts
         handler.postDelayed(periodicCheck, 30 * 60 * 1000L)
@@ -199,10 +206,30 @@ class MainActivity : ComponentActivity() {
             ${if (error != null) "<div class='e'>${error.replace("<", "&lt;")}</div>" else ""}
             <p>Address of the beurs laptop (shown in its black start window next to "Till"), for example <b>https://boss-kassa.mteij.nl</b> or <b>http://192.168.0.124:8000</b></p>
             <input id="s" value="${current.replace("\"", "")}" placeholder="https://boss-kassa.mteij.nl" inputmode="url">
-            <button onclick="Kassa.setServer(document.getElementById('s').value)">Connect</button>
+            <button onclick="this.textContent='Connecting…';this.disabled=true;Kassa.setServer(document.getElementById('s').value)">Connect</button>
             ${if (current.isNotBlank()) "<button onclick=\"Kassa.reload()\">Try again</button>" else ""}
             </div></body></html>""".trimIndent()
-        runOnUiThread { web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null) }
+        runOnUiThread {
+            setupShown = true
+            web.stopLoading()
+            web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null)
+        }
+    }
+
+    /**
+     * "boss-kassa.mteij.nl" -> https://boss-kassa.mteij.nl (private link through Cloudflare)
+     * "192.168.0.124"       -> http://192.168.0.124:8000 (laptop on the same Wi-Fi)
+     */
+    private fun normalizeServer(input: String): String {
+        var u = input.trim().trimEnd('/')
+        if (u.isEmpty()) return u
+        val hostPart = u.substringAfter("://").substringBefore('/').substringBefore(':')
+        val local = hostPart == "localhost" || !hostPart.contains('.') ||
+                Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(hostPart) || hostPart.endsWith(".local")
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = (if (local) "http://" else "https://") + u
+        val hasPort = Regex(":\\d+$").containsMatchIn(u.substringAfter("://").substringBefore('/'))
+        if (u.startsWith("http://") && local && !hasPort) u = "$u:8000"
+        return u
     }
 
     /** Called from JavaScript on the till page. */
@@ -248,16 +275,14 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun setServer(url: String) {
             if (!onSetupPage()) return     // only from the built-in setup page
-            var u = url.trim().trimEnd('/')
-            if (u.isNotEmpty() && !u.startsWith("http")) u = "http://$u"
-            if (u.isNotEmpty() && !Regex(":\\d+$").containsMatchIn(u.substringAfter("://"))) u = "$u:8000"
+            val u = normalizeServer(url)
             prefs.edit().putString("server", u).apply()
-            runOnUiThread { web.loadUrl("$u/pos") }
+            runOnUiThread { openServer(u) }
         }
 
         @JavascriptInterface fun reload() = runOnUiThread {
             val s = prefs.getString("server", "")
-            if (s.isNullOrBlank()) showSetup(null) else web.loadUrl("$s/pos")
+            if (s.isNullOrBlank()) showSetup(null) else openServer(s)
         }
 
         @JavascriptInterface fun changeServer() = showSetup(null)
