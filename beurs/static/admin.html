@@ -9,11 +9,14 @@
 <style>
   body { font-size: 15px; --edge: max(16px, calc((100% - 1248px) / 2)); }
   /* header, tabs and content share one left edge, at every window width */
-  #main .topbar, .pagetabs, .wrap { padding-left: var(--edge); padding-right: var(--edge); }
-  .pagetabs { display: flex; border-bottom: 2px solid var(--boss); }
-  .pagetabs button { border: 0; background: transparent; color: var(--muted); padding: 12px 18px; font-weight: 600; font-size: 15px; }
-  .pagetabs button:first-child { margin-left: 0; }
-  .pagetabs button.on { background: var(--boss); color: #fff; }
+  #main .topbar, .wrap { padding-left: var(--edge); padding-right: var(--edge); }
+  /* one bar: logo, title, tabs, status */
+  #main .topbar { padding-top: 0; padding-bottom: 0; min-height: 54px; gap: 16px; }
+  .pagetabs { display: flex; align-self: stretch; margin-left: 8px; }
+  .pagetabs button { border: 0; background: transparent; color: rgba(255,255,255,.72); padding: 0 18px; font-weight: 600; font-size: 15px; }
+  .pagetabs button:hover { color: #fff; }
+  .pagetabs button.on { background: var(--boss-dark); color: #fff; }
+  @media (max-width: 640px) { #main .topbar h1 { display: none; } .pagetabs button { padding: 0 12px; } }
   .wrap { padding-top: 0; padding-bottom: 30px; }
   .page { display: grid; gap: 12px; padding-top: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -83,13 +86,14 @@
 
 <div id="main" hidden>
   <header class="topbar"><img src="/static/logo-white.png" alt=""><h1>Beurs admin</h1>
+    <nav class="pagetabs" id="tabs">
+      <button data-tab="overview">Overview</button>
+      <button data-tab="items">Drinks</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+    <span class="sp"></span>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
   <div class="msg" id="updateBar" hidden></div>
-  <nav class="pagetabs" id="tabs">
-    <button data-tab="overview">Overview</button>
-    <button data-tab="items">Drinks</button>
-    <button data-tab="settings">Settings</button>
-  </nav>
   <div class="wrap">
 
     <!-- ================= OVERVIEW: everything you need during the borrel ================= -->
