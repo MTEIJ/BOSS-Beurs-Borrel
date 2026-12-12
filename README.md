@@ -64,7 +64,7 @@ the Zettle app - run the beurs in `zettle-read` mode.
 5. Open the app → type the laptop address shown in the black start window (e.g. `http://192.168.0.124:8000`)
    → PIN → tap **Log in to Zettle** → in ⋮ *Card reader settings* pair the card reader.
 
-Later versions install over the old one (fixed signing key in `android/app/kassa-signing.keystore`) and keep the login.
+After that the app updates itself from the GitHub releases (same signing key, kept in GitHub Secrets) and keeps the login.
 Card payments only work in the app; in a normal browser `/pos` can still book cash (handy for testing).
 If the laptop can't be reached right after a card payment, the app keeps the payment and books it as soon as
 the connection is back - never charge twice.

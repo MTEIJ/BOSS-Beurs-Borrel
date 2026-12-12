@@ -9,7 +9,8 @@ val zettleRedirectUrl = "bossbeurs://zettle/callback"
 val zettleVersion = "2.52.1"
 // Updater: the GitHub repository whose releases hold the APK (set automatically in GitHub Actions)
 val updateRepo: String = providers.environmentVariable("GITHUB_REPOSITORY").orElse("").get()
-// Signing key from GitHub Secrets (KASSA_KEYSTORE = path of the decoded .p12); falls back to the old key in the repo
+// Signing key from GitHub Secrets (KASSA_KEYSTORE = path of the decoded .p12). Never in the repo.
+// Without it (local test builds) the APK is signed with the Android debug key.
 val keystorePath: String? = providers.environmentVariable("KASSA_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
 val keystorePassword: String = providers.environmentVariable("KASSA_KEYSTORE_PASSWORD").orElse("").get()
 
@@ -30,29 +31,22 @@ android {
         manifestPlaceholders["redirectHost"] = "zettle"
     }
 
-    // Fixed signing key in the repo, so a new APK installs over the old one (keeps the Zettle login).
-    // Only for this sideloaded club app - not a Play Store key.
+    // Fixed signing key (from GitHub Secrets), so a new APK installs over the old one (keeps the Zettle login).
     signingConfigs {
-        create("kassa") {
-            if (keystorePath != null) {
+        if (keystorePath != null) {
+            create("kassa") {
                 storeFile = file(keystorePath)
                 storeType = "pkcs12"
                 storePassword = keystorePassword
                 keyAlias = "kassa"
                 keyPassword = keystorePassword
-            } else {
-                storeFile = file("kassa-signing.keystore")
-                storePassword = "***REMOVED***"
-                keyAlias = "kassa"
-                keyPassword = "***REMOVED***"
             }
         }
     }
     buildTypes {
-        getByName("debug") { signingConfig = signingConfigs.getByName("kassa") }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("kassa")
+            signingConfig = signingConfigs.findByName("kassa") ?: signingConfigs.getByName("debug")
         }
     }
 

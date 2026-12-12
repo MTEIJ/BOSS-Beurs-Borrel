@@ -7,8 +7,7 @@ name: Android app (BOSS Beurs Kassa)
 #   ZETTLE_CLIENT_ID       - Client ID of the "Payments SDK for Android" app on developer.zettle.com
 #   ZETTLE_PACKAGES_TOKEN  - GitHub personal access token (classic) with only read:packages
 #                            (Zettle publishes its SDK on GitHub Packages, which requires a token)
-# Optional (recommended, required before making the repo public): the app's signing key
-#   KASSA_KEYSTORE_B64       - the .p12 signing key, base64
+#   KASSA_KEYSTORE_B64       - the app's .p12 signing key, base64 (never put it in the repo)
 #   KASSA_KEYSTORE_PASSWORD  - its password
 # The tablet app checks this repository's latest release and updates itself (built-in updater).
 
@@ -30,9 +29,11 @@ jobs:
         env:
           ZETTLE_CLIENT_ID: ${{ secrets.ZETTLE_CLIENT_ID }}
           ZETTLE_PACKAGES_TOKEN: ${{ secrets.ZETTLE_PACKAGES_TOKEN }}
+          KASSA_KEYSTORE_B64: ${{ secrets.KASSA_KEYSTORE_B64 }}
+          KASSA_KEYSTORE_PASSWORD: ${{ secrets.KASSA_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$ZETTLE_CLIENT_ID" ] || [ -z "$ZETTLE_PACKAGES_TOKEN" ]; then
-            echo "::error::Add the repository secrets ZETTLE_CLIENT_ID and ZETTLE_PACKAGES_TOKEN (see the top of .github/workflows/android.yml)"
+          if [ -z "$ZETTLE_CLIENT_ID" ] || [ -z "$ZETTLE_PACKAGES_TOKEN" ] || [ -z "$KASSA_KEYSTORE_B64" ] || [ -z "$KASSA_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the repository secrets ZETTLE_CLIENT_ID, ZETTLE_PACKAGES_TOKEN, KASSA_KEYSTORE_B64 and KASSA_KEYSTORE_PASSWORD (see the top of .github/workflows/android.yml)"
             exit 1
           fi
 
@@ -49,12 +50,8 @@ jobs:
         env:
           KASSA_KEYSTORE_B64: ${{ secrets.KASSA_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KASSA_KEYSTORE_B64" ]; then
-            echo "$KASSA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kassa.p12"
-            echo "KASSA_KEYSTORE=$RUNNER_TEMP/kassa.p12" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No KASSA_KEYSTORE_B64 secret - signing with the old key in the repo"
-          fi
+          echo "$KASSA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kassa.p12"
+          echo "KASSA_KEYSTORE=$RUNNER_TEMP/kassa.p12" >> "$GITHUB_ENV"
 
       - name: Build APK
         working-directory: android

@@ -24,3 +24,9 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# tablet app signing key (goes in GitHub Secrets, never in git)
+KASSA-SIGNING-SECRETS.txt
+*.p12
+*.keystore
+*.keystore.old

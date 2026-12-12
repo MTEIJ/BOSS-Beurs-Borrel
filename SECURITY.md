@@ -43,10 +43,10 @@ Tests for these are in `tests/test_security.py`.
    `zettle_api_key.txt` lives only on the bar laptop.
 4. **Cloudflare tunnel token:** it was shared in a chat during setup – **rotate it** (Cloudflare →
    Tunnels → boss-beurs → Rotate token) and put the new one in `cloudflare_token.txt` / `CLOUDFLARE_TUNNEL_TOKEN`.
-5. **GitHub:** keep the repository **private** and limited to BoCo members. The GitHub token for the
-   Zettle SDK has only `read:packages` and an expiry date. Note: the app's signing key
-   (`android/app/kassa-signing.keystore`) is in the repo, so anyone with read access could sign an
-   app update – another reason to keep access small.
+5. **GitHub:** the repository can be public: it contains no secrets. The app's signing key lives only in
+   the GitHub Secrets `KASSA_KEYSTORE_B64` / `KASSA_KEYSTORE_PASSWORD` (and in the board's password manager);
+   the tablet app only accepts updates signed with it. The GitHub token for the Zettle SDK has only
+   `read:packages` and an expiry date. Only BoCo members get write access to the repository.
 6. **Bar laptop:** Windows account with a password, screen lock, disk encryption (BitLocker) if available.
 7. **Reconcile** card payments: after the borrel, compare the "card" total in the CSV export with the
    Zettle report for that evening.
