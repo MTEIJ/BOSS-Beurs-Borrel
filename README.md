@@ -34,7 +34,7 @@ Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 4. **Bartenders** open *BOSS Beurs Kassa* on the tablet and log in with the till PIN.
 5. **Close the market** at the end, then **Stop BOSS Beurs** via the icon next to the clock. Prices go back to normal and the evening's numbers are saved.
 
-The program updates itself: when a new version is out, admin shows **Update now**.
+The program updates itself: every time you start it, it fetches the newest version first.
 Stuck? 👉 [docs/getting-started.md](docs/getting-started.md)
 
 ## Where things live

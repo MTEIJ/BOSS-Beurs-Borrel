@@ -220,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     if not headless and _already_running():
         webbrowser.open(f"http://127.0.0.1:{PORT}/admin")      # double-clicked twice: just open it
         return 0
+    if not headless and _update_at_start():
+        return 0                                               # the new version has been started
     runner = Runner(root)
     if os.name == "nt":
         _stop_on_console_close(runner)
@@ -239,6 +241,32 @@ def main(argv: list[str] | None = None) -> int:
         runner.stop()
         runner.done.wait(60)
     return _respawn(runner)
+
+
+def _update_at_start() -> bool:
+    """Exe only: a newer version on GitHub? Download it, swap and start it. Never blocks the start
+    for long: offline or slow -> just start this version."""
+    if not updater.can_update() or os.environ.get("BOSS_JUST_UPDATED") or os.environ.get("BOSS_NO_UPDATE"):
+        return False
+
+    async def go():
+        info = await asyncio.wait_for(updater.latest(), 8)
+        if not info or not info["newer"]:
+            return None
+        log.warning("Updating to %s ...", info["version"])
+        return await asyncio.wait_for(updater.install(info), 180)
+
+    try:
+        new_exe = asyncio.run(go())
+    except Exception as e:
+        log.warning("Update at start skipped: %s", e)
+        return False
+    if not new_exe:
+        return False
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if sys.stdout and sys.stdout.isatty() else 0
+    subprocess.Popen([str(new_exe), *sys.argv[1:]], close_fds=True, creationflags=flags,
+                     env={**os.environ, "BOSS_JUST_UPDATED": "1"})
+    return True
 
 
 def _already_running() -> bool:
@@ -319,6 +347,5 @@ def _stop_on_console_close(runner: Runner) -> None:
 
 def _respawn(runner: Runner) -> int:
     if runner.respawn:
-        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        subprocess.Popen([str(runner.respawn)], close_fds=True, creationflags=flags)
+        subprocess.Popen([str(runner.respawn)], close_fds=True, env={**os.environ, "BOSS_JUST_UPDATED": "1"})
     return 0

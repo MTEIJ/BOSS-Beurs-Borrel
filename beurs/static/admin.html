@@ -441,7 +441,7 @@ async function checkUpdate() {
     if (!u.latest || !u.latest.newer) return;
     const bar = $("updateBar"); bar.hidden = false;
     bar.innerHTML = u.can_update
-      ? `🎉 New version <b>${esc(u.latest.version)}</b> is out. <button class="btn small" id="updBtn">Update now</button> <span class="muted">(close the beurs first; the program restarts)</span>`
+      ? `🎉 New version <b>${esc(u.latest.version)}</b> is out. It installs by itself the next time you start the program, or <button class="btn small" id="updBtn">Update now</button> <span class="muted">(close the market first; the program restarts)</span>`
       : `🎉 New version <b>${esc(u.latest.version)}</b> is out: <a href="${esc(u.latest.page)}" target="_blank">download it</a>.`;
     if ($("updBtn")) $("updBtn").onclick = async () => {
       $("updBtn").disabled = true; $("updBtn").textContent = "Downloading…";

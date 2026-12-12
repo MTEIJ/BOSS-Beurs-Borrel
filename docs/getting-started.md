@@ -55,4 +55,5 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | Setup says Zettle doesn't accept the key | Make a new key on my.zettle.com → API keys (see the setup page for the boxes to tick). |
 | The tablet can't connect | Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
 | The public link doesn't work | See the status in admin; check the Cloudflare routes ([online links](online-links.md)). |
+| Starting takes a few seconds longer than usual | It is installing a new version - that only happens at start-up, never during a borrel. |
 | The program closed by itself / no tray icon | Look in `data/beurs.log` in the program folder, or ask the IT person of the BoCo. |

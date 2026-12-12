@@ -1,7 +1,7 @@
 """Self-update for BOSS-Beurs.exe from the GitHub releases of this repository.
 
-Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs.exe attached;
-the admin page offers "Update now" while the market is closed. The running exe renames itself to
+Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs.exe attached:
+automatically at every start (before the beurs runs), and via "Update now" in admin. The running exe renames itself to
 BOSS-Beurs.old.exe (allowed on Windows), the new one takes its name and is started.
 """
 from __future__ import annotations

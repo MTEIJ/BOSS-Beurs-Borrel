@@ -66,6 +66,7 @@ jobs:
           $home_dir = Join-Path $env:RUNNER_TEMP "beurs-test"
           New-Item -ItemType Directory -Force $home_dir | Out-Null
           $env:BOSS_HOME = $home_dir
+          $env:BOSS_NO_UPDATE = "1"
           $p = Start-Process -FilePath "dist/BOSS-Beurs.exe" -ArgumentList "--headless" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
@@ -89,6 +90,6 @@ jobs:
             Windows may say "Windows protected your PC": click **More info → Run anyway** (the program isn't code-signed).
             The setup page opens; fill it in once.
 
-            **Updating:** the program tells you when a new version is out (Admin → "Update now").
+            **Updating:** automatic - every start fetches the newest version first.
 
             Built from commit ${{ github.sha }}.
