@@ -57,7 +57,8 @@ market: {round_seconds: 90}
 
     cfg = store.load(tmp_path)
     env = store.read_env(tmp_path / ".env")
-    assert env["ZETTLE_API_KEY"] == "KEY" and env["CLOUDFLARE_TUNNEL_TOKEN"] == "TOKEN" and env["BEURS_MODE"] == "zettle-read"
+    assert env["ZETTLE_API_KEY"] == "KEY" and env["CLOUDFLARE_TUNNEL_TOKEN"] == "TOKEN"
+    assert cfg.mode == "zettle-read" and cfg.sales.till and not cfg.sales.zettle_prices
     assert cfg.market.round_seconds == 90 and cfg.server.private_hostname == "kassa.example.nl"
     items = json.loads((tmp_path / "data" / "items.json").read_text(encoding="utf-8"))["items"]
     assert [i["name"] for i in items] == ["Beer", "Fris Glas", "Biertoren"]
@@ -65,3 +66,16 @@ market: {round_seconds: 90}
     assert (tmp_path / "data" / "backups" / "active-beurs.json").exists()      # unfinished run still restorable
     assert not (tmp_path / "config.yaml").exists() and (tmp_path / "data" / "old-setup" / "config.yaml").exists()
     assert store.migrate(tmp_path) is False                                     # only once
+
+
+def test_how_the_bar_sells_lives_in_settings(tmp_path, monkeypatch):
+    for k in [*store.ENV_KEYS, "BEURS_MODE"]:
+        monkeypatch.delenv(k, raising=False)
+    store.write_env(tmp_path / ".env", {"ADMIN_PIN": "482915"})
+    assert store.is_configured(tmp_path) and store.load(tmp_path).sales.demo      # no Zettle key: demo
+    store.write_env(tmp_path / ".env", {"BEURS_MODE": "zettle-write", "ZETTLE_API_KEY": "k"})
+    cfg = store.load(tmp_path)                                                     # older setup: mode in .env
+    assert not cfg.sales.demo and cfg.sales.zettle_prices and cfg.sales.till
+    store.update_sales(tmp_path, zettle_prices=False)                              # settings.json wins from now on
+    cfg = store.load(tmp_path)
+    assert cfg.sales.till and not cfg.sales.zettle_prices and cfg.mode == "zettle-read"

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Kassa - BOSS Beurs</title>
+<title>BOSS Beurs · Kassa</title>
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css">
 <style>
@@ -11,10 +11,6 @@
   [hidden] { display: none !important; }
   body { font-size: 16px; }
   .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; height: 100dvh; }
-  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--boss); }
-  header img { height: 36px; border-radius: 3px; }
-  header h1 { margin: 0; font-family: var(--serif); font-size: 21px; }
-  header .sp { flex: 1; }
   header .rnd { color: #f1d3d9; font-size: 14px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.28); font-size: 13px; font-weight: 700; border: 0; color: #fff; }
   .chip.ok { background: rgba(47,212,122,.22); } .chip.bad { background: rgba(255,77,94,.3); }
@@ -77,8 +73,8 @@
 
   /* ---------- phones: tiles full width, the order as a sheet at the bottom ---------- */
   @media (max-width: 760px) {
-    header { gap: 8px; padding: 6px 10px; }
-    header img { height: 28px; } header h1 { display: none; }
+    .topbar { gap: 8px; padding: 6px 10px; }
+    .topbar img { height: 28px; } .topbar h1 { display: none; }
     header .rnd { font-size: 12px; }
     .chip { padding: 5px 9px; font-size: 12px; }
     main { grid-template-columns: 1fr; }
@@ -105,21 +101,20 @@
   #mUpdate { color: var(--gold); font-weight: 800; }
   .iconbtn { position: relative; }
   .iconbtn.has-update::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
-  #login { display: grid; place-items: center; height: 100vh; text-align: center; }
-  #login input { font-size: 26px; text-align: center; letter-spacing: .3em; padding: 12px; border-radius: 12px; border: 1px solid #555; background: #1b0e12; color: #fff; width: 220px; margin: 14px 0; }
   .closedbar { background: rgba(243,201,105,.15); color: var(--gold); text-align: center; font-size: 13px; padding: 4px; display: none; }
   .closed .closedbar { display: block; }
+  .offbar { background: rgba(255,77,94,.2); color: #ffd3d9; text-align: center; font-size: 14px; font-weight: 700; padding: 6px; }
 </style>
 </head>
 <body>
-<div id="login" hidden>
-  <div><img src="/static/logo.png" alt="" style="height:70px"><h2>BOSS Beurs Kassa</h2>
-  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><br>
-  <button class="big card" id="loginBtn" style="width:220px">Open</button><p class="muted" id="loginErr"></p></div>
+<div id="login" class="login" hidden>
+  <div><img src="/static/logo.png" alt="BOSS"><h2>Kassa</h2>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+  <button class="btn go big" id="loginBtn">Open</button><p class="muted" id="loginErr"></p></div>
 </div>
 
 <div class="app" id="app" hidden>
-  <header>
+  <header class="topbar">
     <img src="/static/logo.png" alt=""><h1>Kassa</h1>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span>
     <span class="rnd num" id="rnd"></span>
@@ -129,7 +124,8 @@
   </header>
   <main>
     <section class="shop">
-      <div><div class="closedbar">Market closed - normal prices</div><div class="tabs" id="tabs"></div></div>
+      <div><div class="closedbar">Market closed - normal prices</div>
+        <div class="offbar" id="tillOff" hidden>The tablet till is switched off in admin - ask the committee</div><div class="tabs" id="tabs"></div></div>
       <div class="grid" id="grid"></div>
     </section>
     <aside class="cart">
@@ -265,7 +261,9 @@ function renderCart() {
   $("lines").innerHTML = lines.length ? lines.map(l => `<div class="line"><div><div class="n">${esc(l.d.name)}</div><div class="u">${eur(l.d.price)} each</div></div>
       <div class="qty"><button data-q="-1" data-id="${l.d.id}">−</button><b>${l.qty}</b><button data-q="1" data-id="${l.d.id}">+</button></div>
       <div class="lt">${eur(l.d.price * l.qty)}</div></div>`).join("") : `<div class="empty">Tap a drink to add it</div>`;
-  $("payCard").disabled = !lines.length || busy || !APP; $("payCash").disabled = !lines.length || busy;
+  const off = !!(S && S.sales && !S.sales.till);
+  $("tillOff").hidden = !off;
+  $("payCard").disabled = !lines.length || busy || !APP || off; $("payCash").disabled = !lines.length || busy || off;
   $("payCash").hidden = !(S && S.till_cash); $("payCard").parentElement.style.gridTemplateColumns = $("payCash").hidden ? "1fr" : "";
   $("payCard").title = APP ? "" : "Card payments only work in the BOSS Beurs Kassa app on the tablet";
 }

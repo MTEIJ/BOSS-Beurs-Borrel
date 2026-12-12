@@ -18,7 +18,9 @@ from fastapi.responses import FileResponse, RedirectResponse, Response, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .config import Config
+import dataclasses
+
+from .config import Config, ConfigError
 from .store import apply_items, save_items, save_settings
 from .export import sales_csv, save_exports, summary_csv
 from .market import Market
@@ -87,6 +89,12 @@ class SettingsIn(BaseModel):
     guard_pct: float | None = None           # -5 = switch random crashes off 5% below original
     guard_off: bool = False
     till_cash: bool | None = None
+
+
+class SalesIn(BaseModel):
+    demo: bool | None = None
+    till: bool | None = None
+    zettle_prices: bool | None = None
 
 
 class OrderIn(BaseModel):
@@ -183,7 +191,9 @@ def create_app(cfg: Config, **kw) -> FastAPI:
 
 
 def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backup_dir: Path | None = None,
-                tick_seconds: float = 1.0, enable_tunnel: bool | None = None) -> tuple[FastAPI, FastAPI]:
+                tick_seconds: float = 1.0, enable_tunnel: bool | None = None,
+                on_restart=None) -> tuple[FastAPI, FastAPI]:
+    """on_restart: called to restart the whole program with the saved settings (demo on/off)."""
     market = Market(cfg)
     items_file = cfg.data_dir / "items.json"
     defaults: dict = {}     # item id -> limits before manual changes (to know what was overridden)
@@ -233,7 +243,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        if cfg.mode == "demo":
+        if cfg.sales.demo:
             remember_defaults()
             apply_items(market, items_file)
             state["sim"] = DemoSimulator(market)
@@ -348,6 +358,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def full_state(history: bool = True, include_hidden: bool = False) -> dict:
         snap = market.snapshot(include_history=history, include_hidden=include_hidden)
         snap["mode"] = cfg.mode
+        snap["sales"] = dataclasses.asdict(cfg.sales)
         snap["till_cash"] = bool(cfg.server.till_cash)
         snap["sync"] = status()
         snap["public"] = state["tunnel"].info() if state["tunnel"] else None
@@ -418,6 +429,54 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             save_settings(cfg)
         return {"ok": True, **get_settings()}
 
+    @app.post("/api/admin/sales", dependencies=[Depends(require_pin)])
+    async def set_sales(body: SalesIn):
+        """How the bar sells: demo, tablet till, and/or prices in Zettle (for the normal Zettle app).
+
+        The till switches at once. Demo and Zettle prices only while the market is closed:
+        demo on/off restarts the program, Zettle prices make (or put back) the backup first."""
+        sales, restart = cfg.sales, False
+        wants_demo = sales.demo if body.demo is None else body.demo
+        wants_push = sales.zettle_prices if body.zettle_prices is None else body.zettle_prices
+        if (wants_demo != sales.demo or wants_push != sales.zettle_prices) and market.running:
+            raise HTTPException(409, "Close the market first")
+        if wants_demo != sales.demo:
+            if not wants_demo:
+                try:
+                    cfg.api_key()
+                except ConfigError:
+                    raise HTTPException(400, "Fill in the Zettle API key on the setup page first")
+            if on_restart is None:
+                raise HTTPException(400, "Restart the program to switch demo on or off")
+            restart = True
+        elif wants_push != sales.zettle_prices and state["bridge"]:
+            bridge: ZettleBridge = state["bridge"]
+            try:
+                if wants_push:
+                    bridge.write = True
+                    items = await bridge.setup()          # full backup first; fails -> nothing changed
+                    if getattr(bridge, "leftover", False):
+                        await bridge.restore(keep_active=True)
+                    market.set_drinks(items)
+                    remember_defaults()
+                    apply_items(market, items_file)
+                else:
+                    if bridge.status.restored is False and not await bridge.restore():
+                        raise ZettleError("the normal prices could not be put back - see Connections")
+                    bridge.write = False
+                    bridge.status.good("Connected to Zettle - prices are no longer sent")
+            except ZettleError as e:
+                bridge.write = sales.zettle_prices
+                bridge.status.error(f"Switching Zettle prices failed: {e}")
+                raise HTTPException(502, f"Zettle: {e}")
+        sales.demo, sales.zettle_prices = wants_demo, wants_push
+        if body.till is not None:
+            sales.till = body.till
+        save_settings(cfg)
+        if restart:
+            asyncio.get_running_loop().call_later(0.3, on_restart)
+        return {"ok": True, "restart": restart, **dataclasses.asdict(sales)}
+
     # ------------------------------------------------------------------ till (POS)
     # The Android app "BOSS Beurs Kassa" shows /pos and takes card payments with the Zettle SDK.
     # Flow: quote (prices locked) -> card payment on the reader -> complete (sales booked).
@@ -426,6 +485,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
 
     @app.post("/api/pos/quote", dependencies=[Depends(require_till)])
     def pos_quote(body: QuoteIn):
+        if not cfg.sales.till:
+            raise HTTPException(403, "The tablet till is switched off (admin > Settings > How the bar sells)")
         lines = []
         for l in body.lines:
             s = market.drinks.get(l.drink_id)
@@ -521,7 +582,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @app.get("/api/admin/info", dependencies=[Depends(require_pin)])
     def admin_info():
         bridge = state["bridge"]
-        return {"mode": cfg.mode, "warnings": cfg.warnings, "sync": status(),
+        return {"mode": cfg.mode, "sales": dataclasses.asdict(cfg.sales), "warnings": cfg.warnings, "sync": status(),
                 "skipped": bridge.skipped if bridge else [],
                 "category": cfg.zettle.category}
 
@@ -530,7 +591,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         """Fetch the items again from Zettle (only while the market is closed)."""
         bridge = state["bridge"]
         if not bridge:
-            raise HTTPException(400, "Demo mode: the demo drinks are built in")
+            raise HTTPException(400, "Demo: the demo drinks are built in")
         if market.running:
             raise HTTPException(409, "Close the market first")
         try:
@@ -594,9 +655,6 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     def sale(body: SaleIn):
         if body.drink_id not in market.drinks:
             raise HTTPException(404, "Unknown drink")
-        if cfg.mode != "demo" and state["bridge"] and body.qty > 0:
-            # in Zettle modes sales come from Zettle; manual entry is for corrections only
-            pass
         market.record_sale(body.drink_id, body.qty)
         return {"ok": True}
 

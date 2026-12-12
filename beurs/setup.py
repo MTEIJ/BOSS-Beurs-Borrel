@@ -1,4 +1,6 @@
-"""The setup page (/setup): keys, PINs, links and mode, saved in .env.
+"""The setup page (/setup): Zettle key, PINs and links, saved in .env.
+
+How the bar sells (demo, tablet till, prices in Zettle) is chosen on the admin page, not here.
 
 Only usable on the beurs laptop itself (never through the tunnel). Once an admin PIN exists, changing
 the setup needs that PIN.
@@ -15,15 +17,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .config import MODES
-from .store import read_env, write_env
+from .store import read_env, update_sales, write_env
 
 STATIC = Path(__file__).parent / "static"
 LOCAL = {"127.0.0.1", "::1", "localhost"}
 
 
 class SetupIn(BaseModel):
-    mode: str
     zettle_api_key: str = ""            # empty = keep the current one
     admin_pin: str
     till_pin: str
@@ -74,9 +74,8 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
             guard(request)
         return {
             "locked": False,
-            "first_time": not env.get("BEURS_MODE"),
+            "first_time": not (env.get("ADMIN_PIN") or env.get("BEURS_MODE")),
             "problem": problem() if problem else "",
-            "mode": env.get("BEURS_MODE") or "demo",
             "has_zettle_key": bool(env.get("ZETTLE_API_KEY")),
             "admin_pin": env.get("ADMIN_PIN") or new_pin(),
             "till_pin": env.get("TILL_PIN") or new_pin(),
@@ -91,21 +90,17 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
     async def save_setup(body: SetupIn, request: Request):
         guard(request)
         env = read_env(env_file)
-        if body.mode not in MODES:
-            raise HTTPException(400, "Pick a mode")
         for label, pin in (("Admin PIN", body.admin_pin), ("Till PIN", body.till_pin)):
             if not re.fullmatch(r"\d{4,12}", pin.strip()):
                 raise HTTPException(400, f"{label}: 4 to 12 digits")
-        key = body.zettle_api_key.strip() or env.get("ZETTLE_API_KEY", "")
-        if body.mode != "demo":
-            if not key:
-                raise HTTPException(400, "Fill in the Zettle API key (or pick demo mode)")
+        new_key = body.zettle_api_key.strip()
+        key = new_key or env.get("ZETTLE_API_KEY", "")
+        if new_key:
             await _check_zettle(key, env.get("ZETTLE_CLIENT_ID", ""))
         private = _host(body.private_hostname)
         if private and not (body.access_team.strip() and body.access_aud.strip()):
             raise HTTPException(400, "A private link needs Cloudflare Access: fill in the team name and AUD tag")
         write_env(env_file, {
-            "BEURS_MODE": body.mode,
             "ZETTLE_API_KEY": key,
             "ADMIN_PIN": body.admin_pin.strip(),
             "TILL_PIN": body.till_pin.strip(),
@@ -115,7 +110,11 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
             "ACCESS_TEAM": body.access_team.strip().removesuffix(".cloudflareaccess.com"),
             "ACCESS_AUD": body.access_aud.strip(),
         })
-        on_saved()        # restart with the new setup (zettle-write: original prices are restored first)
+        if not key:
+            update_sales(root, demo=True)          # no Zettle yet: practise with the demo drinks
+        elif not env.get("ZETTLE_API_KEY"):
+            update_sales(root, demo=False)         # first Zettle key: sell for real (tablet till by default)
+        on_saved()        # restart with the new setup (Zettle prices: original prices are restored first)
         return {"ok": True}
 
 

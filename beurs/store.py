@@ -1,9 +1,9 @@
 """Where the beurs keeps its things.
 
-    .env                  keys, PINs, links and mode        (setup page)
-    data/settings.json    how the market behaves            (admin page)
+    .env                  keys, PINs and links              (setup page)
+    data/settings.json    how the bar sells + how the market behaves   (admin page > Settings)
     data/items.json       your items: order, on/off, folder, min/max/cost   (admin page)
-    data/backups/         Zettle product backups (zettle-write mode)
+    data/backups/         Zettle product backups (when prices are sent to Zettle)
     data/exports/         CSV exports of each evening
     data/cache/           product photos
 
@@ -18,15 +18,14 @@ import os
 import shutil
 from pathlib import Path
 
-from .config import (Config, ConfigError, CrashConfig, GuardConfig, LimitDefaults, MarketConfig, config_from_dict,
-                     load_config)
+from .config import (MODES, Config, ConfigError, CrashConfig, GuardConfig, LimitDefaults, MarketConfig, SalesConfig,
+                     config_from_dict, load_config)
 
 log = logging.getLogger("beurs")
 
 # ---------------------------------------------------------------- .env
 
 ENV_KEYS = {   # key -> explanation written above it in .env
-    "BEURS_MODE": "demo (no Zettle), zettle-read (tablet app does the payments), or zettle-write (prices pushed to Zettle)",
     "ZETTLE_API_KEY": "Zettle API key (my.zettle.com > Integrations > API keys)",
     "ADMIN_PIN": "Full control (admin page).",
     "TILL_PIN": "Bar tablet: can only sell.",
@@ -80,6 +79,7 @@ def _env_value(v: str) -> str:
 
 def settings_dict(cfg: Config) -> dict:
     return {
+        "sales": dataclasses.asdict(cfg.sales),
         "market": dataclasses.asdict(cfg.market),
         "till": {"cash": cfg.server.till_cash},
         "zettle": {"poll_seconds": cfg.zettle.poll_seconds, "currency": cfg.zettle.currency,
@@ -109,7 +109,28 @@ def _market_raw(d: dict | None) -> dict:
 # ---------------------------------------------------------------- load
 
 def is_configured(root: Path) -> bool:
-    return bool(read_env(Path(root) / ".env").get("BEURS_MODE") or os.environ.get("BEURS_MODE"))
+    env = read_env(Path(root) / ".env")
+    return bool(env.get("ADMIN_PIN") or env.get("BEURS_MODE") or os.environ.get("BEURS_MODE"))
+
+
+def _sales_raw(settings: dict, env: dict) -> dict:
+    """How the bar sells: data/settings.json, or (older setups) the BEURS_MODE in .env."""
+    if isinstance(settings.get("sales"), dict):
+        return _known(SalesConfig, settings["sales"])
+    mode = env.get("BEURS_MODE") or os.environ.get("BEURS_MODE") or ""
+    if mode in MODES:
+        return dataclasses.asdict(SalesConfig.from_mode(mode))
+    # no mode at all: demo until there is a Zettle key
+    return {"demo": not env.get("ZETTLE_API_KEY")}
+
+
+def update_sales(root: Path, **changes) -> None:
+    """Change how the bar sells in data/settings.json (used by the setup page)."""
+    data = Path(root) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    settings = _read_json(data / "settings.json") or {}
+    settings["sales"] = {**_sales_raw(settings, read_env(Path(root) / ".env")), **changes}
+    _write_json(data / "settings.json", settings)
 
 
 def load(root: Path) -> Config:
@@ -121,7 +142,7 @@ def load(root: Path) -> Config:
     token = env.get("CLOUDFLARE_TUNNEL_TOKEN", "")
     public = env.get("PUBLIC_HOSTNAME", "")
     raw = {
-        "mode": env.get("BEURS_MODE") or "demo",
+        "sales": _sales_raw(settings, env),
         "server": {
             "admin_pin": env.get("ADMIN_PIN", ""),
             "till_pin": env.get("TILL_PIN", ""),
@@ -237,7 +258,6 @@ def migrate(root: Path) -> bool:
     key_file = root / (old.zettle.api_key_file or "zettle_api_key.txt")
     token_file = root / "cloudflare_token.txt"
     write_env(root / ".env", {
-        "BEURS_MODE": old.mode,
         "ZETTLE_API_KEY": key_file.read_text(encoding="utf-8").strip() if key_file.exists() else "",
         "ADMIN_PIN": old.server.admin_pin,
         "TILL_PIN": old.server.till_pin,

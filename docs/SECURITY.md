@@ -40,7 +40,7 @@ Tests for these are in `tests/test_security.py`.
    **till PIN** only. Change both after a borrel if someone outside BOSS saw them. Lock the tablet
    (⋮ → Lock) and the laptop when unattended.
 3. **Zettle API key:** with the till app, use a key with only **READ:PURCHASE + READ:PRODUCT**
-   (`mode: zettle-read`). Revoke keys with WRITE:PRODUCT on my.zettle.com if they're no longer needed.
+   (and leave *Update prices in Zettle* off). Revoke keys with WRITE:PRODUCT on my.zettle.com if they're no longer needed.
    The key lives only in `.env` on the bar laptop.
 4. **Cloudflare tunnel token:** it was shared in a chat during setup – **rotate it** (Cloudflare →
    Tunnels → boss-beurs → Rotate token) and paste the new one in the setup page.

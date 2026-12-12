@@ -225,3 +225,52 @@ def test_unclosed_beurs_puts_normal_prices_back_at_start(tmp_path):
         assert {d["name"]: d["base"] for d in s["drinks"]}["Bier"] == 1.5
         c.post("/api/admin/stop", headers=pin)
     assert fake.price("p1") == 150
+
+
+def test_zettle_prices_can_be_switched_on_and_off_in_admin(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        assert c.get("/api/state").json()["sales"] == {"demo": False, "till": True, "zettle_prices": False}
+        r = c.post("/api/admin/sales", headers=pin, json={"zettle_prices": True}).json()
+        assert r["zettle_prices"] and r["till"] and not r["restart"]           # till AND Zettle app together
+        assert (tmp_path / "active-beurs.json").exists()                       # backup made before anything changes
+        c.post("/api/admin/start", headers=pin)
+        assert c.post("/api/admin/sales", headers=pin, json={"zettle_prices": False}).status_code == 409
+        c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
+        assert fake.price("p1") == 130                                        # pushed to Zettle
+        c.post("/api/admin/stop", headers=pin)
+        assert fake.price("p1") == 150
+        assert c.post("/api/admin/sales", headers=pin, json={"zettle_prices": False}).json()["zettle_prices"] is False
+        c.post("/api/admin/start", headers=pin)
+        c.post("/api/admin/crash", headers=pin, json={"seconds": 30})
+        assert fake.price("p1") == 150                                        # no longer pushed
+    saved_settings = json.loads((tmp_path / "data" / "settings.json").read_text(encoding="utf-8"))
+    assert saved_settings["sales"] == {"demo": False, "till": True, "zettle_prices": False}
+
+
+def test_till_can_be_switched_off_but_paid_orders_still_book(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        bier = c.get("/api/state").json()["drinks"][0]["id"]
+        q = c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": bier, "qty": 1}]}).json()
+        c.post("/api/admin/sales", headers=pin, json={"till": False})
+        assert c.post("/api/pos/quote", headers=pin, json={"lines": [{"drink_id": bier, "qty": 1}]}).status_code == 403
+        r = c.post("/api/pos/complete", headers=pin, json={"quote_id": q["id"], "method": "card", "amount": q["total"]})
+        assert r.json()["ok"]                                                 # a card payment is never lost
+
+
+def test_demo_switch_restarts_the_program(tmp_path):
+    restarts = []
+    cfg = default_config(tmp_path)
+    main, _ = create_apps(cfg, enable_tunnel=False, tick_seconds=0.05, on_restart=lambda: restarts.append(1))
+    pin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        assert c.get("/api/state").json()["sales"]["demo"] is True
+        r = c.post("/api/admin/sales", headers=pin, json={"demo": False})
+        assert r.status_code == 400 and "API key" in r.json()["detail"]      # no Zettle key yet
+        cfg.zettle.api_key = "x"
+        assert c.post("/api/admin/sales", headers=pin, json={"demo": False}).json()["restart"] is True
+        import time; time.sleep(0.5)
+    assert restarts == [1]

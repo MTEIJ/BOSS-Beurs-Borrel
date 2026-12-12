@@ -29,7 +29,7 @@ Drink prices move with demand. Buy low, drink high. Watch out for the crash.</p>
 ## For drafters: running a beurs
 
 1. **Download** `BOSS-Beurs.exe` with the button above and put it in its own folder.
-2. **Double-click** it. Your browser opens and a 🍺 BOSS icon appears next to the clock. The first time you get the setup page: pick how you sell, paste the Zettle key, write down the PINs. Done.
+2. **Double-click** it. Your browser opens and a 🍺 BOSS icon appears next to the clock. The first time you get the setup page: paste the Zettle key and write down the PINs. Done.
 3. **Open the market** in the admin screen, put the 📺 TV ticker full screen (F11) and click *Sound* once.
 4. **Bartenders** open *BOSS Beurs Kassa* on the tablet and log in with the till PIN.
 5. **Close the market** at the end, then **Stop BOSS Beurs** via the icon next to the clock. Prices go back to normal and the evening's numbers are saved.

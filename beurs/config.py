@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-MODES = ("demo", "zettle-read", "zettle-write")
+MODES = ("demo", "zettle-read", "zettle-write")   # old setups only (BEURS_MODE in .env); now SalesConfig
 
 
 class ConfigError(ValueError):
@@ -85,6 +85,24 @@ class MarketConfig:
 
 
 @dataclass
+class SalesConfig:
+    """How the bar sells: switched on the admin page (Settings), saved in data/settings.json.
+
+    till and zettle_prices can be on together: bartenders can use the tablet till and the normal Zettle app.
+    """
+    demo: bool = False            # made-up drinks and simulated sales, no Zettle at all
+    till: bool = True             # the BOSS Beurs Kassa tablet app may sell
+    zettle_prices: bool = False   # push the beurs prices into Zettle, for the normal Zettle app
+
+    @classmethod
+    def from_mode(cls, mode: str) -> "SalesConfig":
+        """The old three modes (demo / zettle-read / zettle-write) as options."""
+        if mode not in MODES:
+            raise ConfigError(f"mode must be one of {MODES}, not {mode!r}")
+        return cls(demo=mode == "demo", till=True, zettle_prices=mode == "zettle-write")
+
+
+@dataclass
 class ZettleConfig:
     api_key: str = ""             # from .env (ZETTLE_API_KEY)
     api_key_file: str = ""        # old setups only (zettle_api_key.txt)
@@ -122,7 +140,6 @@ class TunnelConfig:
 
 @dataclass
 class Config:
-    mode: str
     server: ServerConfig
     zettle: ZettleConfig
     market: MarketConfig
@@ -131,6 +148,18 @@ class Config:
     tunnel: TunnelConfig = field(default_factory=TunnelConfig)
     base_dir: Path = Path(".")
     warnings: list[str] = field(default_factory=list)
+    sales: SalesConfig = field(default_factory=SalesConfig)
+
+    @property
+    def mode(self) -> str:
+        """Short description for logs and old code: demo, zettle-read or zettle-write."""
+        if self.sales.demo:
+            return "demo"
+        return "zettle-write" if self.sales.zettle_prices else "zettle-read"
+
+    @mode.setter
+    def mode(self, value: str) -> None:
+        self.sales = SalesConfig.from_mode(value)
 
     @property
     def data_dir(self) -> Path:
@@ -186,12 +215,15 @@ def config_from_dict(raw: dict, base_dir: Path) -> Config:
     market.defaults = defaults
     market.guard = guard
 
-    mode = raw.get("mode") or "demo"
+    if raw.get("sales") is not None:
+        sales = _build(SalesConfig, raw["sales"])
+    else:
+        sales = SalesConfig.from_mode(raw.get("mode") or "demo")
     drinks = raw.get("drinks")
-    if drinks is None and mode == "demo":
+    if drinks is None and sales.demo:
         drinks = DEMO_DRINKS
     cfg = Config(
-        mode=mode,
+        sales=sales,
         server=_build(ServerConfig, raw.get("server")),
         zettle=_build(ZettleConfig, raw.get("zettle")),
         market=market,
@@ -223,8 +255,6 @@ def load_config(path: str | Path) -> Config:
 
 
 def validate(cfg: Config) -> None:
-    if cfg.mode not in MODES:
-        raise ConfigError(f"mode must be one of {MODES}, not {cfg.mode!r}")
     if cfg.tunnel.provider not in TUNNEL_PROVIDERS:
         raise ConfigError(f"tunnel.provider must be one of {TUNNEL_PROVIDERS}")
     has_cf_token = bool(cfg.tunnel.cloudflare_token or os.environ.get("CLOUDFLARE_TUNNEL_TOKEN"))
@@ -244,7 +274,10 @@ def validate(cfg: Config) -> None:
         raise ConfigError("crash.depth must be between 0 and 1 (e.g. 0.15), or null for the floor")
     if c.min_minutes_between > c.max_minutes_between:
         raise ConfigError("crash.min_minutes_between must be <= max_minutes_between")
-    if cfg.mode == "demo" and not cfg.drinks:
+    if not (cfg.sales.till or cfg.sales.zettle_prices):
+        cfg.warnings.append("The tablet till is off and prices are not sent to Zettle: the Zettle app sells at its "
+                            "normal prices. Switch one on under Admin > Settings > How the bar sells.")
+    if cfg.sales.demo and not cfg.drinks:
         raise ConfigError("Demo mode needs a list of drinks.")
     d = cfg.market.defaults
     if not (0 <= d.max_down < 1 and d.max_up >= 0 and d.step_pct > 0):

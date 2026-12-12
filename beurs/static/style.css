@@ -7,8 +7,8 @@
   --line: rgba(255, 255, 255, .09);
   --text: #f6ecee;
   --muted: #b79aa1;
-  --up: #45d483;
-  --down: #ff5468;
+  --up: #2fd47a;
+  --down: #ff4d5e;
   --gold: #f3c969;
   --serif: "Georgia", "Times New Roman", serif;
   --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -28,3 +28,46 @@ button { font: inherit; cursor: pointer; }
 .pill.crash { background: var(--down); color: #fff; }
 .pill.crash .dot { background: #fff; box-shadow: 0 0 .6em #fff; animation: blink .5s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* ---------- shared building blocks: admin, till (Kassa), setup and TV use the same look ---------- */
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.hint { color: var(--muted); font-size: 13px; }
+a { color: var(--gold); }
+
+/* burgundy bar at the top of every page */
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--boss); position: sticky; top: 0; z-index: 5; }
+.topbar img { height: 36px; border-radius: 3px; display: block; }
+.topbar h1 { margin: 0; font-family: var(--serif); font-size: 21px; font-weight: 700; }
+.topbar .sp { flex: 1; }
+.topbar .ghost { background: rgba(0,0,0,.28); }
+
+/* buttons: .btn = neutral, .go = green (open / pay / save), .danger = red (crash), .quiet = outline */
+.btn { border: 0; border-radius: 10px; padding: 12px 18px; font-weight: 700; color: #fff; background: #3a2329; line-height: 1.2; }
+a.btn { display: inline-block; text-decoration: none; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.go { background: #1f8f55; }
+.btn.danger { background: #d7263d; }
+.btn.quiet { background: transparent; border: 1px solid rgba(255,255,255,.18); color: var(--text); }
+.btn.small { padding: 6px 12px; font-weight: 600; border-radius: 8px; }
+.btn.big { padding: 16px 26px; font-size: 20px; font-weight: 800; border-radius: 14px; }
+
+input:where(:not([type=checkbox]):not([type=radio])), select {   /* :where = easy to override per page */
+  font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: #0d0507; color: var(--text); }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--up); vertical-align: middle; }
+
+/* cards and messages */
+.block { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.block > h2, .block-title { margin: 0 0 12px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.msg { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
+.msg.ok { background: rgba(47,212,122,.12); border: 1px solid rgba(47,212,122,.45); }
+.msg.bad { background: rgba(255,77,94,.15); border: 1px solid rgba(255,77,94,.6); }
+.msg.warn { background: rgba(243,201,105,.12); border: 1px solid rgba(243,201,105,.5); }
+
+/* PIN screen (admin, till, setup) */
+.login { min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 20px; }
+.login img { height: 70px; }
+.login h2 { font-family: var(--serif); margin: 12px 0 4px; font-size: 26px; }
+.login input:not([type=checkbox]) { display: block; width: 240px; margin: 16px auto; font-size: 26px; text-align: center; letter-spacing: .3em; }
+.login .btn { width: 240px; }
+.login .hint { max-width: 300px; margin: 14px auto 0; }

@@ -1,6 +1,6 @@
 """Connects the market to Zettle (or to a simulator in demo mode).
 
-Safety rules for zettle-write mode:
+Safety rules when the beurs prices are sent to Zettle (Settings > "Update prices in Zettle"):
   1. Before anything is changed, the full product library is saved to
      backups/products-<time>.json, and the original prices of the beurs drinks to
      backups/active-beurs.json. If that fails, the beurs does not start.
@@ -74,7 +74,7 @@ class ZettleBridge:
         self.cfg = cfg
         self.market = market
         self.client = client
-        self.write = cfg.mode == "zettle-write"
+        self.write = cfg.sales.zettle_prices
         self.backup_dir = backup_dir
         self.status = Status()
         self.products: dict[str, dict] = {}   # item id -> {"product_uuid", "variant_uuid", "original", "name"}
@@ -162,7 +162,7 @@ class ZettleBridge:
         return items, skipped
 
     async def setup(self) -> list[DrinkConfig]:
-        """Load the items from Zettle and (write mode) make the backup. Returns the items."""
+        """Load the items from Zettle and (when prices go to Zettle) make the backup. Returns the items."""
         library = await self.client.list_products()
 
         originals = None
@@ -184,7 +184,7 @@ class ZettleBridge:
         note = f" ({len(skipped)} without fixed price skipped)" if skipped else ""
 
         if not self.write:
-            self.status.good(f"Connected (read-only), {len(items)} items loaded{note}")
+            self.status.good(f"Connected to Zettle, {len(items)} items loaded{note}")
             return items
 
         self.backup_dir.mkdir(parents=True, exist_ok=True)
@@ -294,7 +294,7 @@ class DemoSimulator:
         self.rng = rng or random.Random()
         self.rate = rate_per_min
         self.status = Status()
-        self.status.good("Demo mode - simulated sales")
+        self.status.good("Demo - simulated sales, no Zettle")
 
     def step(self, dt: float) -> None:
         if not self.market.running:

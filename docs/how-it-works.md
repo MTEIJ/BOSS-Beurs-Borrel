@@ -19,7 +19,7 @@
   prices, random crashes switch off by themselves. Tick *Random crashes* to turn them back on.
 - Fixed prices (e.g. a free keg at €0) ignore crashes.
 
-## Settings (admin page)
+## Settings (admin → ⚙️ Settings)
 
 | Setting | Default | |
 |---|---|---|
@@ -32,15 +32,20 @@
 Per item (admin table): on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**, and the order (drag ⋮⋮ or ▲▼).
 Saved in `data/items.json` and `data/settings.json`.
 
-## Zettle modes
+## How the bar sells (admin → ⚙️ Settings)
 
-| Mode | What happens | API key needs |
+Tick any combination; the tablet till and the Zettle app can be used side by side.
+
+| Option | What happens | API key needs |
 |---|---|---|
-| **Tablet till** (`zettle-read`) | Sales come from the tablet app (and Zettle purchases). Zettle prices are never changed. | READ:PURCHASE, READ:PRODUCT |
-| **Zettle app** (`zettle-write`) | Prices are pushed into Zettle every round. The Zettle app needs a manual refresh to show them. | + WRITE:PRODUCT |
-| **Demo** | Made-up drinks and fake sales | - |
+| **💳 Tablet till** | Bartenders sell on the BOSS Beurs Kassa app at the live price. Switches at once. | READ:PURCHASE, READ:PRODUCT |
+| **📲 Update prices in Zettle** | Prices are pushed into Zettle every round, so the normal Zettle app sells at beurs prices too. The Zettle app needs a **manual refresh** to show them. Only while the market is closed. | + WRITE:PRODUCT |
+| **🎲 Demo** | Made-up drinks and fake sales, no Zettle. The program restarts when you switch it. | - |
 
-In *Zettle app* mode the full product library is backed up first (`data/backups`), only beurs items get
+Sales made in the normal Zettle app are always read from Zettle. Saved in `data/settings.json` (older
+setups with `BEURS_MODE` in `.env` are picked up automatically).
+
+With *Update prices in Zettle* the full product library is backed up first (`data/backups`), only beurs items get
 new prices, and closing the market puts the originals back and checks them. If the laptop dies mid-borrel,
 the next start still knows the true originals.
 

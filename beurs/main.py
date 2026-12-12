@@ -120,7 +120,7 @@ class Runner:
         elif is_configured(self.root):
             try:
                 cfg = load(self.root)
-                if cfg.mode != "demo":
+                if not cfg.sales.demo:
                     cfg.api_key()
                 self.problem = ""
             except ConfigError as e:
@@ -138,7 +138,7 @@ class Runner:
 
         for w in cfg.warnings:
             log.warning(w)
-        main_app, public_app = create_apps(cfg)
+        main_app, public_app = create_apps(cfg, on_restart=on_saved)
         add_setup_routes(main_app, self.root, on_saved)
         self._add_update_routes(main_app, cfg)
         s = cfg.server
@@ -187,7 +187,7 @@ class Runner:
             till = f"http://{lan_ip()}:{s.port}"
         print(f"""
   =============================================
-   BOSS BEURS BORREL {__version__}  -  {cfg.mode}
+   BOSS BEURS BORREL {__version__}  -  {_selling(cfg)}
   =============================================
    Admin        http://127.0.0.1:{s.port}/admin
    TV screen    http://127.0.0.1:{s.port}/ticker
@@ -197,6 +197,13 @@ class Runner:
    Keep this window open during the borrel.
    To stop: close this window (or press Ctrl+C). Zettle prices go back to normal.
 """, flush=True)
+
+
+def _selling(cfg) -> str:
+    if cfg.sales.demo:
+        return "demo"
+    ways = (["tablet till"] if cfg.sales.till else []) + (["Zettle app (prices pushed)"] if cfg.sales.zettle_prices else [])
+    return " + ".join(ways) or "Zettle app (normal prices)"
 
 
 def main(argv: list[str] | None = None) -> int:
