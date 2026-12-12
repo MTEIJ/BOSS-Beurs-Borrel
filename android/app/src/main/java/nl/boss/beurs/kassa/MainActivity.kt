@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -29,6 +31,7 @@ import com.zettle.sdk.features.show
 import com.zettle.sdk.ui.ZettleResult
 import com.zettle.sdk.ui.zettleResult
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 /**
  * Full-screen WebView showing the till page (/pos) served by the beurs laptop.
@@ -38,6 +41,37 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
+
+    /** Newer app version found on GitHub (installed at start-up, or from the menu while open). */
+    @Volatile private var available: Updater.Release? = null
+    @Volatile private var installing = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val periodicCheck = object : Runnable {
+        override fun run() { checkUpdate(installNow = false); handler.postDelayed(this, 30 * 60 * 1000L) }
+    }
+
+    private fun checkUpdate(installNow: Boolean) = thread {
+        val r = Updater.latest()
+        if (!Updater.newer(r)) return@thread
+        available = r
+        if (installNow && pendingReference == null) installUpdate(r!!)
+        else sendToPage("window.kassaUpdate && window.kassaUpdate(${JSONObject.quote(r!!.versionName)})")
+    }
+
+    private fun installUpdate(r: Updater.Release) {
+        if (installing) return
+        installing = true
+        sendToPage("window.kassaUpdating && window.kassaUpdating(${JSONObject.quote(r.versionName)})")
+        thread {
+            try {
+                Updater.install(this, r)
+            } catch (e: Exception) {
+                sendToPage("window.kassaUpdateFailed && window.kassaUpdateFailed(${JSONObject.quote(e.toString())})")
+            } finally {
+                installing = false
+            }
+        }
+    }
     private var pendingReference: String? = null
 
     /** Page currently shown (set on the UI thread, read by the JavaScript bridge thread). */
@@ -123,6 +157,14 @@ class MainActivity : ComponentActivity() {
 
         val server = prefs.getString("server", null)
         if (server.isNullOrBlank()) showSetup(null) else web.loadUrl("$server/pos")
+
+        checkUpdate(installNow = true)                  // newest version straight away when the app starts
+        handler.postDelayed(periodicCheck, 30 * 60 * 1000L)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(periodicCheck)
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -167,6 +209,14 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface fun isApp(): Boolean = true
         @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+
+        /** Version name of a newer app on GitHub, or "" when this one is the newest. */
+        @JavascriptInterface fun updateAvailable(): String = available?.versionName ?: ""
+
+        @JavascriptInterface fun updateNow() {
+            val r = available ?: return
+            if (trusted() && pendingReference == null) installUpdate(r)
+        }
 
         @JavascriptInterface fun isLoggedIn(): Boolean =
             trusted() && ZettleSDK.instance?.authState?.value is User.AuthState.LoggedIn

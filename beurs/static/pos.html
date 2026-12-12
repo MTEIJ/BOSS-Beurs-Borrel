@@ -72,6 +72,10 @@
   .menu.show { display: grid; }
   .menu button { text-align: left; background: transparent; border: 0; color: var(--text); padding: 12px 14px; font-size: 16px; border-radius: 8px; }
   .menu button:active { background: #2a161b; }
+  .menu .ver { color: var(--muted); font-size: 12px; padding: 6px 14px 4px; }
+  #mUpdate { color: var(--gold); font-weight: 800; }
+  .iconbtn { position: relative; }
+  .iconbtn.dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
   #login { display: grid; place-items: center; height: 100vh; text-align: center; }
   #login input { font-size: 26px; text-align: center; letter-spacing: .3em; padding: 12px; border-radius: 12px; border: 1px solid #555; background: #1b0e12; color: #fff; width: 220px; margin: 14px 0; }
   .closedbar { background: rgba(243,201,105,.15); color: var(--gold); text-align: center; font-size: 13px; padding: 4px; display: none; }
@@ -119,6 +123,8 @@
   <button data-a="server">🖥️ Change laptop address</button>
   <button data-a="fs">⛶ Full screen</button>
   <button data-a="lock">🔒 Lock (ask PIN again)</button>
+  <button data-a="update" id="mUpdate" hidden>⬆️ Update app</button>
+  <div class="ver" id="mVer"></div>
 </div>
 
 <div class="ov" id="ov"><div class="box"><div class="em" id="ovEm"></div><h3 id="ovTitle"></h3><div class="amt num" id="ovAmt"></div><p id="ovText"></p><button class="big cash" id="ovBtn" hidden>OK</button>
@@ -328,7 +334,16 @@ $("menu").addEventListener("click", e => {
   if (a === "server") APP ? Kassa.changeServer() : alertBox("Only in the tablet app.");
   if (a === "fs") { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); }
   if (a === "lock") { store.del("beursPosPin"); PIN = ""; lock(); }
+  if (a === "update" && APP) { if (cart.size || busy) alertBox("Finish or clear the current order first."); else Kassa.updateNow(); }
 });
+/* built-in updater (tablet app) */
+window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "⬆️ Update app to " + v; $("menuBtn").classList.add("dot"); };
+window.kassaUpdating = (v) => overlay("⬆️", "Updating the app to " + v, "", "The app restarts in a moment. If it closes, open BOSS Beurs Kassa again.", true);
+window.kassaUpdateFailed = (e) => overlay("⚠️", "Update failed", "", String(e), true);
+if (APP) {
+  $("mVer").textContent = "App " + (Kassa.version ? Kassa.version() : "?");
+  const v = Kassa.updateAvailable ? Kassa.updateAvailable() : ""; if (v) window.kassaUpdate(v);
+}
 function alertBox(t) { overlay("ℹ️", t, "", "", true); }
 async function recent() {
   try {

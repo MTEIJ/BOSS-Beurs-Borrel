@@ -7,6 +7,10 @@ name: Android app (BOSS Beurs Kassa)
 #   ZETTLE_CLIENT_ID       - Client ID of the "Payments SDK for Android" app on developer.zettle.com
 #   ZETTLE_PACKAGES_TOKEN  - GitHub personal access token (classic) with only read:packages
 #                            (Zettle publishes its SDK on GitHub Packages, which requires a token)
+# Optional (recommended, required before making the repo public): the app's signing key
+#   KASSA_KEYSTORE_B64       - the .p12 signing key, base64
+#   KASSA_KEYSTORE_PASSWORD  - its password
+# The tablet app checks this repository's latest release and updates itself (built-in updater).
 
 on:
   push:
@@ -41,11 +45,23 @@ jobs:
         with:
           gradle-version: "9.8.0"
 
+      - name: Signing key
+        env:
+          KASSA_KEYSTORE_B64: ${{ secrets.KASSA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KASSA_KEYSTORE_B64" ]; then
+            echo "$KASSA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kassa.p12"
+            echo "KASSA_KEYSTORE=$RUNNER_TEMP/kassa.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No KASSA_KEYSTORE_B64 secret - signing with the old key in the repo"
+          fi
+
       - name: Build APK
         working-directory: android
         env:
           ZETTLE_CLIENT_ID: ${{ secrets.ZETTLE_CLIENT_ID }}
           ZETTLE_PACKAGES_TOKEN: ${{ secrets.ZETTLE_PACKAGES_TOKEN }}
+          KASSA_KEYSTORE_PASSWORD: ${{ secrets.KASSA_KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --stacktrace
 
       - name: Name the APK
@@ -66,7 +82,8 @@ jobs:
             Till app for the bar tablet (Zettle card reader).
 
             **Install:** download the .apk below on the tablet, tap it, allow "install from this source" once, then Install.
-            A new version installs over the old one and keeps the Zettle login and laptop address.
+            After that the app updates itself: it installs the newest version when it starts, and shows
+            "Update app" in its menu when a new version comes out while it's open.
 
             Built from commit ${{ github.sha }}.
           files: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk

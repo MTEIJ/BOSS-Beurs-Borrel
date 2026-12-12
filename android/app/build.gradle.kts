@@ -7,6 +7,11 @@ val zettleClientId: String = providers.environmentVariable("ZETTLE_CLIENT_ID")
     .orElse(providers.gradleProperty("zettle.clientId")).orElse("MISSING-CLIENT-ID").get()
 val zettleRedirectUrl = "bossbeurs://zettle/callback"
 val zettleVersion = "2.52.1"
+// Updater: the GitHub repository whose releases hold the APK (set automatically in GitHub Actions)
+val updateRepo: String = providers.environmentVariable("GITHUB_REPOSITORY").orElse("").get()
+// Signing key from GitHub Secrets (KASSA_KEYSTORE = path of the decoded .p12); falls back to the old key in the repo
+val keystorePath: String? = providers.environmentVariable("KASSA_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
+val keystorePassword: String = providers.environmentVariable("KASSA_KEYSTORE_PASSWORD").orElse("").get()
 
 android {
     namespace = "nl.boss.beurs.kassa"
@@ -20,6 +25,7 @@ android {
         versionName = "1.0." + providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("0").get()
         buildConfigField("String", "ZETTLE_CLIENT_ID", "\"$zettleClientId\"")
         buildConfigField("String", "ZETTLE_REDIRECT_URL", "\"$zettleRedirectUrl\"")
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
         manifestPlaceholders["redirectScheme"] = "bossbeurs"
         manifestPlaceholders["redirectHost"] = "zettle"
     }
@@ -28,10 +34,18 @@ android {
     // Only for this sideloaded club app - not a Play Store key.
     signingConfigs {
         create("kassa") {
-            storeFile = file("kassa-signing.keystore")
-            storePassword = "***REMOVED***"
-            keyAlias = "kassa"
-            keyPassword = "***REMOVED***"
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storeType = "pkcs12"
+                storePassword = keystorePassword
+                keyAlias = "kassa"
+                keyPassword = keystorePassword
+            } else {
+                storeFile = file("kassa-signing.keystore")
+                storePassword = "***REMOVED***"
+                keyAlias = "kassa"
+                keyPassword = "***REMOVED***"
+            }
         }
     }
     buildTypes {
