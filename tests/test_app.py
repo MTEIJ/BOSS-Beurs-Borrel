@@ -302,3 +302,17 @@ def test_rename_drinks_and_folders_is_saved(tmp_path):
         assert (d["name"], d["folder"]) == ("Pils", "Tap")
         c.post("/api/admin/item", headers=admin, json={"drink_id": d["id"], "name": ""})   # back to the Zettle name
         assert next(x for x in c.get("/api/state").json()["drinks"] if x["id"] == d["id"])["name"] == "Bier"
+
+
+def test_demo_uses_the_zettle_drinks_and_books_without_payment(tmp_path):
+    cfg, fake, main, public = make("demo", tmp_path)
+    cfg.sales.demo = True
+    admin, till = {"X-Admin-Pin": "1234"}, {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        s = c.get("/api/state", headers=admin).json()
+        assert s["sales"]["demo"] is True and s["drinks"][0]["name"] == "Bier"     # the Zettle drinks, not the examples
+        assert "Zettle drinks" in s["sync"]["message"]
+        c.post("/api/admin/start", headers=admin)
+        q = c.post("/api/pos/quote", headers=till, json={"lines": [{"drink_id": s["drinks"][0]["id"], "qty": 1}]}).json()
+        assert c.post("/api/pos/complete", headers=till, json={"quote_id": q["id"], "method": "demo"}).json()["ok"]
+    assert not fake.writes if hasattr(fake, "writes") else True

@@ -47,7 +47,7 @@ Tick any combination; the Kassa app and the Zettle app can be used side by side.
 |---|---|---|
 | **Kassa app** | Bartenders sell on the BOSS Beurs Kassa app at the live price. Switches at once. | READ:PURCHASE, READ:PRODUCT |
 | **Update prices in Zettle** | Prices are pushed into Zettle every round, so the normal Zettle app sells at beurs prices too. The Zettle app needs a **manual refresh** to show them. Only while the market is closed. | + WRITE:PRODUCT |
-| **Demo** | Made-up drinks and fake sales, no Zettle. The program restarts when you switch it. | - |
+| **Demo** | Your enabled Zettle drinks (example drinks without a key) with simulated sales; nothing is written to Zettle and the Kassa books without charging a card. Every screen shows DEMO. The program restarts when you switch it. | READ:PRODUCT |
 
 Sales made in the normal Zettle app are always read from Zettle. Saved in `data/settings.json` (older
 setups with `BEURS_MODE` in `.env` are picked up automatically).

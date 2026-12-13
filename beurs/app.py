@@ -280,9 +280,24 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if cfg.sales.demo:
+            sim = DemoSimulator(market)
+            try:
+                has_key = bool(cfg.api_key())
+            except ConfigError:
+                has_key = False
+            if has_key or zettle_client:
+                # demo with the real drinks: read them from Zettle (read-only), simulate the sales
+                try:
+                    reader = ZettleBridge(cfg, market, zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id), backup_dir)
+                    reader.write = False
+                    market.set_drinks(await reader.setup())
+                    sim.status.good(f"Demo with your {len(market.drinks)} Zettle drinks - simulated sales, nothing goes to Zettle")
+                except Exception as e:
+                    log.warning("Demo: could not read the drinks from Zettle (%s), using example drinks", e)
+                    sim.status.good("Demo with example drinks (Zettle not reachable) - simulated sales")
             remember_defaults()
             apply_items(market, items_file)
-            state["sim"] = DemoSimulator(market)
+            state["sim"] = sim
         else:
             client = zettle_client or ZettleClient(cfg.api_key(), cfg.zettle.client_id)
             bridge = ZettleBridge(cfg, market, client, backup_dir)
@@ -560,7 +575,9 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
             raise HTTPException(404, "Unknown payment - it was not booked. Check the Zettle app/report.")
         if q["status"] == "completed":
             return {"ok": True, "already": True, "quote": q}      # same result sent twice: book once
-        if body.method not in ("card", "cash"):
+        if body.method == "demo" and not cfg.sales.demo:
+            raise HTTPException(400, "Demo bookings only in demo mode")
+        if body.method not in ("card", "cash", "demo"):
             raise HTTPException(400, "method must be card or cash")
         if body.method == "cash" and not cfg.server.till_cash:
             raise HTTPException(400, "Cash is switched off (admin > settings)")

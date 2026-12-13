@@ -137,6 +137,7 @@
 <div class="app" id="app" hidden>
   <header class="topbar">
     <img src="/static/logo-white.png" alt=""><h1>Kassa</h1>
+    <span class="pill demo" id="demoPill" hidden>Demo</span>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span>
     <span class="rnd num" id="rnd"></span>
     <span class="sp"></span>
@@ -285,7 +286,8 @@ function renderCart() {
   const off = !!(S && S.sales && !S.sales.till) || offline;
   $("tillOff").hidden = !(S && S.sales && !S.sales.till);
   $("netOff").hidden = !offline;
-  $("payCard").disabled = !lines.length || busy || !APP || off; $("payCash").disabled = !lines.length || busy || off;
+  $("payCard").textContent = DEMO() ? "Book (demo, no payment)" : "Pay by card";
+  $("payCard").disabled = !lines.length || busy || (!APP && !DEMO()) || off; $("payCash").disabled = !lines.length || busy || off;
   $("payCash").hidden = !(S && S.till_cash); $("payCard").parentElement.style.gridTemplateColumns = $("payCash").hidden ? "1fr" : "";
   $("payCard").title = APP ? "" : "Card payments only work in the BOSS Beurs Kassa app on the tablet";
 }
@@ -314,7 +316,7 @@ function ask(text, yes) {
 }
 function done(q, method) {
   cart.clear(); busy = false; setSheet(false); render(); recent();
-  overlay("✅", method === "card" ? "Paid by card" : "Cash - booked", cents(q.total), q.lines.map(l => `${l.qty}× ${l.name}`).join(", "));
+  overlay("✅", method === "card" ? "Paid by card" : method === "demo" ? "Demo - booked, nothing charged" : "Cash - booked", cents(q.total), q.lines.map(l => `${l.qty}× ${l.name}`).join(", "));
   setTimeout(() => $("ov").classList.remove("show"), 2200);
 }
 async function quote() { return post("/api/pos/quote", { lines: [...cart.entries()].map(([drink_id, qty]) => ({ drink_id, qty })) }); }
@@ -324,7 +326,14 @@ $("payCash").onclick = async () => {
   catch (e) { busy = false; render(); overlay("⚠️", "Not booked", "", e.message, true); }
 };
 let current = null;
+function DEMO() { return !!(S && S.sales && S.sales.demo); }
 $("payCard").onclick = async () => {
+  if (DEMO()) {          // demo: nothing is charged, the sale is only booked in the beurs
+    if (busy) return; busy = true; render();
+    try { const q = await quote(); await post("/api/pos/complete", { quote_id: q.id, method: "demo" }); done(q, "demo"); }
+    catch (e) { busy = false; render(); overlay("⚠️", "Not booked", "", e.message, true); }
+    return;
+  }
   if (busy || !APP) return;
   if (!Kassa.isLoggedIn()) { overlay("🔑", "Log in to Zettle first", "", "Use the Zettle button at the top, then try again.", true); return; }
   busy = true; render();
@@ -373,6 +382,7 @@ setInterval(retryUnbooked, 20000);
 function renderTop() {
   $("status").className = "pill " + (S.crash ? "crash" : S.running ? "" : "closed");
   $("statusText").textContent = S.crash ? "Crash" : S.running ? "Open" : "Closed";
+  $("demoPill").hidden = !DEMO();
   document.body.classList.toggle("closed", !S.running);
   $("rnd").textContent = S.crash ? `crash ${fmtTime(S.crash_left)}` : S.next_round_in != null ? `new prices in ${fmtTime(S.next_round_in)}` : "";
   if (APP) {

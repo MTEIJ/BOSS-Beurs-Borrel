@@ -183,7 +183,7 @@
   <header>
     <div class="brand"><img src="/static/logo-white.png" alt="BOSS"><div><h1>BOSS Exchange</h1><div class="sub">Beurs Borrel · S.A. Astatine</div></div></div>
     <div class="index"><div class="lbl">BOSS INDEX</div><canvas id="idxChart"></canvas><div><span class="val num" id="idxVal">1000.0</span> <span class="chg num" id="idxChg"></span></div></div>
-    <div><span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></div>
+    <div><span class="pill demo" id="demoPill" hidden>Demo</span> <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></div>
     <div class="round"><div class="txt" id="roundText">&nbsp;</div><div class="bar"><i id="roundBar"></i></div></div>
     <div class="clock num" id="clock">--:--</div>
   </header>
@@ -461,6 +461,7 @@ function renderHeader() {
   spark($("idxChart"), idxHist, S.now, ix.indicative, 1000);
   $("status").className = "pill " + (S.crash ? "crash" : S.running ? "" : "closed");
   $("statusText").textContent = S.crash ? "Crash" : S.running ? "Market open" : "Closed";
+  $("demoPill").hidden = !(S.sales && S.sales.demo);
   if (S.crash) { $("roundText").textContent = `Crash ends in ${fmtTime(S.crash_left)}`; $("roundBar").style.width = "100%"; }
   else if (S.next_round_in != null) { $("roundText").textContent = `Next price round in ${fmtTime(S.next_round_in)}`; $("roundBar").style.width = (100 * (1 - S.next_round_in / S.round_seconds)) + "%"; }
   else { $("roundText").textContent = S.running ? "Live prices" : "Market closed"; $("roundBar").style.width = "0"; }

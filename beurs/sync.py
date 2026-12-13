@@ -303,7 +303,9 @@ class DemoSimulator:
         crash_boost = 3.0 if self.market.in_crash else 1.0
         expected = self.rate * busy * crash_boost * dt / 60
         n = int(expected) + (1 if self.rng.random() < expected % 1 else 0)
-        drinks = list(self.market.drinks.values())
+        drinks = self.market.visible()           # only what is switched on in admin
+        if not drinks:
+            return
         for _ in range(n):
             weights = [max(0.05, (2 * s.cfg.base - s.shown) / s.cfg.base) ** 3 * (1.5 if s is drinks[0] else 1)
                        for s in drinks]

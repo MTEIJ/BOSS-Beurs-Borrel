@@ -131,6 +131,7 @@
       <button data-tab="setup">Setup</button>
     </nav>
     <span class="sp"></span>
+    <span class="pill demo" id="demoPill" hidden>Demo</span>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
   <div class="msg" id="updateBar" hidden></div>
   <div class="wrap">
@@ -807,6 +808,7 @@ async function tick() {
   S = s;
   $("status").className = "pill " + (s.crash ? "crash" : s.running ? "" : "closed");
   $("statusText").textContent = s.crash ? "Crash" : s.running ? "Open" : "Closed";
+  $("demoPill").hidden = !(s.sales && s.sales.demo);
   $("startBtn").hidden = s.running; $("stopBtn").hidden = !s.running;
   $("reloadBtn").disabled = s.running; $("crashBtn").disabled = !s.running || s.crash;
   $("autoCrash").checked = s.auto_crash;

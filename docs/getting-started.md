@@ -24,7 +24,7 @@
    - **Kassa app** (on by default): bartenders sell on the BOSS Beurs Kassa app.
    - **Update prices in Zettle**: the beurs prices go into your Zettle products, so the normal Zettle app
      can sell too. The Zettle app does **not** refresh by itself: refresh it by hand after every price round.
-   - Both at once is fine. **Demo** is for trying things out (the program restarts when you switch it).
+   - Both at once is fine. **Demo** is for trying things out with your own drinks: simulated sales, no card payments, DEMO on every screen (the program restarts when you switch it).
 
 Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you're set.
 
