@@ -42,6 +42,7 @@ class SaleIn(BaseModel):
 class CrashIn(BaseModel):
     seconds: float | None = None
     depth: float | None = None     # 0.15 = -15%; 1 = all the way to the floor
+    force: bool = False            # crash anyway near the hard limit
 
 
 class ToggleIn(BaseModel):
@@ -102,6 +103,12 @@ class SettingsIn(BaseModel):
     guard_off: bool = False
     target: float | None = None              # euros vs original prices: -50 = may give away 50
     target_off: bool = False
+    start_time: str | None = None            # "19:30"
+    end_time: str | None = None              # "23:30"
+    expected_turnover: float | None = None
+    max_lean_pct: float | None = None        # 8 = 8%
+    hard_limit: float | None = None          # euros, e.g. -75
+    hard_limit_off: bool = False
     till_cash: bool | None = None
 
 
@@ -454,6 +461,10 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 "crash_seconds": m.crash.duration_seconds,
                 "guard_pct": m.guard.stop_crashes_below_pct,
                 "target": m.guard.target,
+                "start_time": m.guard.start_time, "end_time": m.guard.end_time,
+                "expected_turnover": m.guard.expected_turnover,
+                "max_lean_pct": round(m.guard.max_lean * 100, 1),
+                "hard_limit": m.guard.hard_limit,
                 "till_cash": cfg.server.till_cash}
 
     @app.post("/api/admin/settings", dependencies=[Depends(require_pin)])
@@ -486,6 +497,29 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 raise HTTPException(400, "Target: -10000 - 10000 euro")
             m.guard.target = changes["target"] = round(body.target, 2)
             market.guard_tripped = False
+        g = m.guard
+        for name in ("start_time", "end_time"):
+            v = getattr(body, name)
+            if v is not None:
+                v = v.strip().replace(".", ":")
+                hh, _, mm = v.partition(":")
+                if not (hh.isdigit() and mm.isdigit() and int(hh) < 24 and int(mm) < 60 and len(mm) == 2):
+                    raise HTTPException(400, "Time: like 19:30")
+                setattr(g, name, f"{int(hh):02d}:{mm}")
+                changes[name] = getattr(g, name)
+        if body.expected_turnover is not None:
+            if not 20 <= body.expected_turnover <= 100000:
+                raise HTTPException(400, "Expected turnover: at least 20 euro")
+            g.expected_turnover = changes["expected_turnover"] = round(body.expected_turnover, 2)
+        if body.max_lean_pct is not None:
+            if not 0 <= body.max_lean_pct <= 50:
+                raise HTTPException(400, "Max lean: 0 - 50 %")
+            g.max_lean = changes["max_lean"] = round(body.max_lean_pct / 100, 4)
+        if body.hard_limit_off:
+            g.hard_limit = None
+            changes["hard_limit"] = "null"
+        elif body.hard_limit is not None:
+            g.hard_limit = changes["hard_limit"] = round(body.hard_limit, 2)
         if body.till_cash is not None:
             cfg.server.till_cash = changes["till_cash"] = bool(body.till_cash)
         if changes:
@@ -721,6 +755,8 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
     @app.post("/api/admin/crash", dependencies=[Depends(require_pin)])
     async def crash(body: CrashIn):
         depth = -1 if body.depth is None else (None if body.depth >= 1 else body.depth)
+        if market.near_limit() and not body.force:
+            raise HTTPException(409, "Hard limit near - click Crash again to crash anyway")
         market.crash(body.seconds, depth)
         await push_current()
         return {"ok": True}

@@ -16,10 +16,14 @@
 - Afterwards prices return to where they were before the crash.
 - Random crashes come every 25–50 minutes; the **Crash** button in admin starts one right away.
 - **Target result** (optional): how much the beurs may give away, or should earn, compared with selling the
-  same drinks at normal prices. With `-50` prices drift a little below normal (at most 8%) while there is
-  budget left; once the 50 euro is spent, random crashes are skipped and prices lean slightly up again.
-  Overview shows the target and what is left. Without a target, the old **profit guard** applies: more than
+  same drinks at normal prices. The target is spread over the evening (**Evening**, default 19:30–23:30), so
+  halfway through −50 the plan is −25. Prices lean by *target ÷ expected turnover* (−50 on €200 = −25%,
+  capped by **Max lean**, default 8%), harder when behind plan and softer when ahead. Random crashes are skipped
+  when you are more than €5 ahead of plan or the target is reached. Overview shows target, plan and the limit
+  (green within €10 of plan, orange otherwise). Without a target, the old **profit guard** applies: more than
   5% below normal prices switches random crashes off.
+- **Hard limit** (optional, e.g. −75): within €10 of it random crashes stop, prices lean the other way, and the
+  Crash button asks for a second click.
 - **Noise** (Overview): Off / Low / Medium / High. Small random price moves every round (about 1.5%, 3% or 6%)
   and a livelier TV chart in between. Noise never touches fixed prices.
 - Fixed prices (e.g. a free keg at €0) ignore crashes.
@@ -32,6 +36,10 @@
 | Crash depth | 15 % | 100 % = all the way down to the minimum |
 | Crash length | 90 s | |
 | Target result | off | In euros vs normal prices: −50 = may give away €50, 20 = earn €20 extra |
+| Hard limit | off | Never past this, e.g. −75 |
+| Evening | 19:30–23:30 | When the target should be reached (a typical Astatine borrel) |
+| Expected turnover | €200 | Turnover at normal prices; sets how hard prices lean |
+| Max lean | 8 % | Furthest prices sit from normal while steering |
 | Cash on the Kassa | off | |
 
 Drinks tab: the folders are listed on the left in Kassa order (drag to reorder, click to open one). Drag a drink to

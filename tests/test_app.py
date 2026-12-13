@@ -187,6 +187,11 @@ def test_item_order_is_saved_and_restored(tmp_path):
         r = c.post("/api/admin/settings", headers=admin, json={"target": -50}).json()
         assert r["target"] == -50
         assert c.post("/api/admin/settings", headers=admin, json={"target_off": True}).json()["target"] is None
+        r = c.post("/api/admin/settings", headers=admin, json={"start_time": "19.30", "end_time": "23:30", "expected_turnover": 200,
+                                                               "max_lean_pct": 10, "hard_limit": -75}).json()
+        assert (r["start_time"], r["end_time"], r["expected_turnover"], r["max_lean_pct"], r["hard_limit"]) == ("19:30", "23:30", 200, 10, -75)
+        assert c.post("/api/admin/settings", headers=admin, json={"start_time": "25:00"}).status_code == 400
+        assert c.post("/api/admin/settings", headers=admin, json={"hard_limit_off": True}).json()["hard_limit"] is None
         assert c.post("/api/admin/noise", headers=admin, json={"level": "medium"}).status_code == 200
         assert c.post("/api/admin/noise", headers=admin, json={"level": "x"}).status_code == 400
     assert (tmp_path / "data" / "items.json").exists()

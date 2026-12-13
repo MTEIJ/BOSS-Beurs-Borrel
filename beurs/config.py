@@ -50,6 +50,11 @@ class GuardConfig:
     # Target result in euros vs the original prices: -50 = the beurs may give away 50 euros tonight,
     # 20 = aim to earn 20 extra. None = off. When set, it replaces the % guard above.
     target: float | None = None
+    start_time: str = "19:30"         # the evening the target is spread over (a typical Astatine borrel)
+    end_time: str = "23:30"
+    expected_turnover: float = 200.0  # euros at normal prices over that evening; sets how hard to steer
+    max_lean: float = 0.08            # prices sit at most 8% from normal while steering
+    hard_limit: float | None = None   # euros, e.g. -75: never past this (no crashes, prices lean up)
 
 
 @dataclass

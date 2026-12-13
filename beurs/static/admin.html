@@ -67,6 +67,10 @@
   .way.locked { opacity: .55; cursor: default; }
   input.set { width: 5em; text-align: right; padding: 7px 8px; }
   input.num { font-family: var(--sans); font-weight: 400; }
+  #tgtWrap .ok { color: var(--up); } #tgtWrap .warn { color: #f0a030; }
+  details.more { margin-top: 10px; } details.more summary { cursor: pointer; color: var(--muted, #8a8f98); font-size: 13px; }
+  details.more .settings { margin-top: 8px; }
+  input.tm { width: 4.2em; text-align: center; padding: 6px; }
   input.fi { width: 4.6em; text-align: right; padding: 4px 6px; font-size: 14px; }
   input.fi.fixed { border-color: var(--gold); color: var(--gold); }
   input.qty { width: 3.2em; text-align: center; padding: 4px; font-size: 14px; }
@@ -158,7 +162,7 @@
           <span>Sold <b class="num" id="kSold">0</b></span>
           <span>vs normal <b class="num" id="pEffect">€0,00</b> <span class="num" id="pEffectPct"></span></span>
           <span>Profit <b class="num" id="pProfit">€0,00</b></span>
-          <span id="tgtWrap" hidden>Target <b class="num" id="pTarget"></b> <span id="pRoom"></span></span>
+          <span id="tgtWrap" hidden></span>
         </div>
         <p class="down" id="pnlNote" style="margin:8px 0 0"></p>
       </section>
@@ -232,9 +236,17 @@
           <label>Crash depth<span>−<input class="set num" id="setDepth" inputmode="decimal"> %</span></label>
           <label>Crash length<span><input class="set num" id="setCrashLen" inputmode="numeric"> sec</span></label>
           <label>Target result<span>€<input class="set num" id="setTarget" inputmode="decimal" placeholder="off" title="-50 = the beurs may give away 50 euro tonight; 20 = earn 20 extra"></span></label>
+          <label>Hard limit<span>€<input class="set num" id="setLimit" inputmode="decimal" placeholder="off" title="Never past this, e.g. -75: random crashes stop and prices lean back up near it"></span></label>
+          <label>Evening<span><input class="set tm" id="setStart" placeholder="19:30"> – <input class="set tm" id="setEnd" placeholder="23:30"></span></label>
+          <label>Expected turnover<span>€<input class="set num" id="setTurnover" inputmode="decimal" title="Normal-price turnover of the evening; sets how hard prices steer"></span></label>
           <label>Cash on the Kassa<span><input type="checkbox" class="set" id="setCash"></span></label>
           <span class="muted" id="setMsg"></span>
         </div>
+        <details class="more"><summary>More</summary>
+          <div class="settings">
+            <label>Max lean<span><input class="set num" id="setLean" inputmode="decimal" title="How far prices may sit from normal while steering to the target (default 8)"> %</span></label>
+          </div>
+        </details>
       </section>
 
       <section class="block">
@@ -394,9 +406,16 @@ document.addEventListener("pointerdown", (e) => { if (e.target.closest && e.targ
 
 /* ---------- market controls ---------- */
 $("startBtn").onclick = () => api("/api/admin/start", {}).then(tick);
-$("crashBtn").onclick = () => {
-  const depth = num($("setDepth").value), secs = num($("setCrashLen").value);
-  api("/api/admin/crash", { seconds: secs || undefined, depth: depth == null ? undefined : Math.min(depth, 100) / 100 }).then(tick);
+$("crashBtn").onclick = async () => {
+  const depth = num($("setDepth").value), secs = num($("setCrashLen").value), b = $("crashBtn");
+  const force = !!b.dataset.armed;
+  const r = await api("/api/admin/crash", { seconds: secs || undefined, depth: depth == null ? undefined : Math.min(depth, 100) / 100, force });
+  if (r.detail && !force) {        // near the hard limit: second click within 4 s crashes anyway
+    b.dataset.armed = "1"; b.textContent = "Limit near - crash anyway?";
+    setTimeout(() => { delete b.dataset.armed; b.textContent = "Crash"; }, 4000);
+    return;
+  }
+  delete b.dataset.armed; b.textContent = "Crash"; tick();
 };
 $("autoCrash").onchange = (e) => api("/api/admin/auto_crash", { on: e.target.checked }).then(tick);
 $("noiseLevel").onchange = (e) => api("/api/admin/noise", { level: e.target.value }).then(tick);
@@ -434,6 +453,10 @@ async function loadSettings() {
     const st = await (await fetch("/api/admin/settings", { headers: { "X-Admin-Pin": PIN } })).json();
     $("setRound").value = st.round_seconds; $("setDepth").value = st.crash_depth_pct; $("setCrashLen").value = st.crash_seconds;
     $("setTarget").value = st.target == null ? "" : String(st.target).replace(".", ",");
+    $("setLimit").value = st.hard_limit == null ? "" : String(st.hard_limit).replace(".", ",");
+    $("setStart").value = st.start_time || ""; $("setEnd").value = st.end_time || "";
+    $("setTurnover").value = st.expected_turnover == null ? "" : String(st.expected_turnover).replace(".", ",");
+    $("setLean").value = st.max_lean_pct == null ? "" : String(st.max_lean_pct).replace(".", ",");
     $("setCash").checked = !!st.till_cash;
   } catch (e) {}
 }
@@ -472,6 +495,10 @@ document.addEventListener("change", async (e) => {
     if (el.id === "setRound") body.round_seconds = v; if (el.id === "setDepth") body.crash_depth_pct = v;
     if (el.id === "setCrashLen") body.crash_seconds = v;
     if (el.id === "setTarget") { if (v == null) body.target_off = true; else body.target = v; }
+    if (el.id === "setLimit") { if (v == null) body.hard_limit_off = true; else body.hard_limit = v; }
+    if (el.id === "setTurnover") body.expected_turnover = v;
+    if (el.id === "setLean") body.max_lean_pct = v;
+    if (el.id === "setStart") body.start_time = el.value; if (el.id === "setEnd") body.end_time = el.value;
     try { if (Number.isNaN(v)) throw new Error("not a number"); await post("/api/admin/settings", body); flashInput(el, true); $("setMsg").textContent = "Saved"; }
     catch (err) { flashInput(el, false); $("setMsg").textContent = "Not saved: " + err.message; }
   }
@@ -705,13 +732,14 @@ function renderPnl(s) {
   $("pEffect").className = "num " + c; $("pEffect").textContent = signed(p.effect);
   $("pEffectPct").className = "num " + c; $("pEffectPct").textContent = `${p.effect_pct > 0 ? "+" : ""}${p.effect_pct.toFixed(1)}%`;
   $("pRev").textContent = eur(p.revenue); $("pProfit").textContent = eur(p.profit);
-  $("tgtWrap").hidden = p.target == null;
+  const parts = [];
   if (p.target != null) {
-    $("pTarget").textContent = signed(p.target);
-    const left = p.target_room;
-    $("pRoom").className = left > 0 ? "muted" : "down";
-    $("pRoom").textContent = left > 0 ? `(${eur(left)} left)` : "(reached)";
+    const off = p.plan != null && Math.abs(p.effect - p.plan) > 10;
+    parts.push(`Target <b class="num">${signed(p.target)}</b>`);
+    if (p.plan != null) parts.push(`<span class="${off ? "warn" : "ok"}">plan <span class="num">${signed(p.plan)}</span> by now</span>`);
   }
+  if (p.hard_limit != null) parts.push(`<span class="${p.near_limit ? "down" : ""}">limit <span class="num">${signed(p.hard_limit)}</span>${p.near_limit ? " (near)" : ""}</span>`);
+  $("tgtWrap").hidden = !parts.length; $("tgtWrap").innerHTML = parts.join(" · ");
   $("pnlNote").textContent = p.guard_tripped ? `Below ${p.guard_pct}%: random crashes switched off.` : "";
 }
 function renderPrices(s) {

@@ -230,3 +230,29 @@ def test_noise_levels(cfg):
     assert m.noise_amounts() == (0, 0)
     with pytest.raises(ValueError):
         m.set_noise("loud")
+
+
+def test_plan_spreads_target_over_the_evening(cfg):
+    from datetime import datetime
+    m, clock = make(cfg)
+    g = cfg.market.guard
+    g.target, g.start_time, g.end_time = -40, "19:30", "23:30"
+    at = lambda h, mi: datetime(2026, 3, 6, h, mi).timestamp()
+    assert m.plan_share(at(18, 0)) == 0
+    assert m.plan_share(at(21, 30)) == pytest.approx(0.5)
+    assert m.plan_share(at(23, 45)) == 1
+    g.start_time, g.end_time = "22:00", "02:00"           # past midnight
+    assert m.plan_share(at(0, 0)) == pytest.approx(0.5)
+
+
+def test_hard_limit_pushes_back_and_blocks_crashes(cfg):
+    m, clock = make(cfg)
+    g = cfg.market.guard
+    g.target, g.hard_limit, g.max_lean = -50, -75, 0.08
+    m.start()
+    assert m.bias() < 0 and not m.near_limit()
+    m.record_sale("bier", qty=100, unit_price=m.drinks["bier"].cfg.base - 0.7)   # 70 given away
+    assert m.near_limit()
+    assert m.bias() == pytest.approx(0.08)                  # leans back up
+    ok, why = m.random_crash_allowed()
+    assert not ok and why == "Hard limit near"

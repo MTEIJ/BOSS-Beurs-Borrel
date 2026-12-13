@@ -18,6 +18,7 @@ import random
 import re
 import time
 from collections import deque
+from datetime import datetime, timedelta
 from dataclasses import dataclass, field
 
 from .config import Config, DrinkConfig
@@ -28,8 +29,8 @@ CHART_SECONDS = 60 * 60     # charts show the last hour
 CHART_POINTS = 180
 
 
-TARGET_MAX_BIAS = 0.08    # with a target, prices drift at most 8% below/above the original price
-TARGET_SCALE = 250.0      # euros of room that give the full 8% (smaller room = smaller drift)
+LIMIT_MARGIN = 10.0       # euros before the hard limit: random crashes stop, prices lean up
+PLAN_SLACK = 5.0          # euros ahead of the plan before random crashes pause
 # "Price noise" in admin: (random move per round, chart wiggle between rounds) as a share of the price
 NOISE_LEVELS = {"low": (0.015, 0.005), "medium": (0.03, 0.01), "high": (0.06, 0.02)}
 
@@ -404,6 +405,9 @@ class Market:
             "guard_tripped": self.guard_tripped,
             "target": self.m.guard.target,
             "target_room": None if self.target_room() is None else round(self.target_room(), 2),
+            "plan": None if self.plan() is None else round(self.plan(), 2),
+            "hard_limit": self.m.guard.hard_limit,
+            "near_limit": self.near_limit(),
         }
 
     def target_room(self) -> float | None:
@@ -413,13 +417,75 @@ class Market:
             return None
         return sum(s.revenue - s.normal_revenue for s in self.drinks.values()) - t
 
+    def effect(self) -> float:
+        """Takings minus the same drinks at normal prices (+ = earned, - = given away)."""
+        return sum(s.revenue - s.normal_revenue for s in self.drinks.values())
+
+    def plan_share(self, now: float | None = None) -> float:
+        """How far into the planned evening we are (0 before the start, 1 after the end)."""
+        g = self.m.guard
+        try:
+            t = datetime.fromtimestamp(self.clock() if now is None else now)
+            sh, sm = (int(x) for x in g.start_time.split(":"))
+            eh, em = (int(x) for x in g.end_time.split(":"))
+        except (ValueError, OSError):
+            return 1.0
+        start = t.replace(hour=sh, minute=sm, second=0, microsecond=0)
+        end = t.replace(hour=eh, minute=em, second=0, microsecond=0)
+        if end <= start:                         # e.g. 21:00 - 02:00
+            end += timedelta(days=1)
+            if t < start and t + timedelta(days=1) < end:
+                start -= timedelta(days=1)
+                end -= timedelta(days=1)
+        if t <= start:
+            return 0.0
+        if t >= end:
+            return 1.0
+        return (t - start) / (end - start)
+
+    def plan(self) -> float | None:
+        """Where the result should be by now if the target is spread evenly over the evening."""
+        t = self.m.guard.target
+        return None if t is None else t * self.plan_share()
+
+    def near_limit(self) -> bool:
+        lim = self.m.guard.hard_limit
+        if lim is None:
+            return False
+        e = self.effect()
+        return e <= lim + LIMIT_MARGIN if lim < 0 else e >= lim - LIMIT_MARGIN
+
     def bias(self) -> float:
-        """Where prices drift to, relative to the original price: below while there is budget left to give
-        away, above once the target is passed. At most 8% either way."""
+        """Where prices drift to, relative to the original price.
+
+        Feed-forward: the lean that gives the target over the expected turnover (-50 on 200 = -25%, capped).
+        Feedback: behind plan -> lean harder, ahead -> softer. Near the hard limit: lean the other way.
+        Never more than max_lean either way."""
+        g = self.m.guard
+        cap = max(0.0, min(0.5, g.max_lean))
+        if self.near_limit():
+            return cap if g.hard_limit < 0 else -cap
+        if g.target is None:
+            return 0.0
+        turnover = max(20.0, g.expected_turnover or 200.0)
+        base = g.target / turnover
+        if self.plan_share() >= 1.0:
+            base = 0.0                           # evening over: only correct what is left
+        error = self.effect() - self.plan()      # + = earned more than planned (for a loss: not given away enough)
+        lean = base - error / (turnover * 0.25)
+        return max(-cap, min(cap, lean))
+
+    def random_crash_allowed(self) -> tuple[bool, str]:
+        if self.near_limit():
+            return False, "Hard limit near"
         room = self.target_room()
         if room is None:
-            return 0.0
-        return max(-TARGET_MAX_BIAS, min(TARGET_MAX_BIAS, -room / TARGET_SCALE))
+            return True, ""
+        if room <= 0:
+            return False, "Target reached"
+        if self.effect() - self.plan() < -PLAN_SLACK:
+            return False, "Ahead of plan"
+        return True, ""
 
     def noise_amounts(self) -> tuple[float, float]:
         """(per-round price noise, chart wiggle) as a share of the price."""
@@ -469,10 +535,10 @@ class Market:
             return False
 
         if self.auto_crash and self.next_auto_crash and now >= self.next_auto_crash:
-            room = self.target_room()
-            if room is not None and room <= 0:      # target reached: no free crashes, try again later
+            ok, why = self.random_crash_allowed()
+            if not ok:                              # target reached / ahead of plan / near the limit: try later
                 self._schedule_auto_crash(now)
-                self._log("info", "Target reached - random crash skipped", now)
+                self._log("info", f"{why} - random crash skipped", now)
             else:
                 self.crash()
                 return True
