@@ -106,6 +106,9 @@ class Market:
         """(Re)load the items, e.g. from the Zettle product library. Only while closed."""
         if getattr(self, "running", False):
             raise RuntimeError("Close the market before changing the items")
+        for d in drinks:               # the original name stays the key for the saved layout, even after a rename
+            if not d.zettle_name:
+                d.zettle_name = d.name
         symbols = make_symbols([d.name for d in drinks], [d.symbol for d in drinks])
         self.drinks = {
             d.id: DrinkState(cfg=d, live=d.base, shown=d.base, previous=d.base, symbol=sym, high=d.base, low=d.base)
@@ -198,6 +201,25 @@ class Market:
                                        (self.crash_price(s.cfg, self.crash_depth) if self.in_crash else self._round(s.cfg, s.live))})
         self.version += 1
         self._log("info", f"{s.cfg.name}: " + (f"fixed price €{s.fixed:.2f}" if s.fixed is not None else "back to market price"), self.clock())
+
+    def set_name(self, drink_id: str, name: str) -> None:
+        """Name on the beurs (TV, Kassa, admin). Empty = back to the original (Zettle) name."""
+        d = self.drinks[drink_id].cfg
+        clean = " ".join("".join(ch for ch in (name or "") if ch.isprintable()).split())[:40]
+        d.name = clean or d.zettle_name or d.name
+        self.version += 1
+
+    def rename_folder(self, old: str, new: str) -> int:
+        clean = " ".join("".join(ch for ch in (new or "") if ch.isprintable()).split())[:40]
+        if not clean:
+            raise ValueError("A folder needs a name")
+        n = 0
+        for s in self.drinks.values():
+            if s.cfg.category == old:
+                s.cfg.category = clean
+                n += 1
+        self.version += 1
+        return n
 
     def set_category(self, drink_id: str, category: str) -> None:
         clean = "".join(ch for ch in (category or "") if ch.isprintable())
@@ -499,6 +521,7 @@ class Market:
                 "id": did,
                 "symbol": s.symbol,
                 "name": d.name,
+                "original": d.zettle_name or d.name,
                 "price": s.shown,
                 "indicative": round(s.shown if self.in_crash else self.indicative(s), 2),
                 "image": f"/img/{did}" if d.image else None,

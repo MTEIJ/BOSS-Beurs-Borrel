@@ -34,7 +34,9 @@
 | Target result | off | In euros vs normal prices: −50 = may give away €50, 20 = earn €20 extra |
 | Cash on the Kassa | off | |
 
-Per item (admin table): on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**, and the order (drag ⋮⋮ or ▲▼).
+Drinks tab: drinks are grouped by Kassa folder, in the same order as on the tablet. Drag a drink to reorder it or onto
+another folder; drag a folder header to move the whole folder. Click a drink or folder name to rename it (an empty drink
+name goes back to the Zettle name). Per drink: on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**.
 Saved in `data/items.json` and `data/settings.json`.
 
 ## How the bar sells (admin → Settings)

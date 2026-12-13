@@ -26,7 +26,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, updater
-from .app import add_security_headers, create_apps
+from .app import add_security_headers, connect_links, create_apps, lan_ip
 from .config import ConfigError
 from .setup import add_setup_routes
 from .store import is_configured, load
@@ -42,15 +42,6 @@ def app_root() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
-
-
-def lan_ip() -> str:
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
 
 
 def make_server(app, host: str, port: int) -> uvicorn.Server:
@@ -71,6 +62,7 @@ class Runner:
         self.servers: list[uvicorn.Server] = []
         self.ready = threading.Event()
         self.start_page = "/admin"
+        self.links: dict | None = None     # addresses for the window (tablet, ...)
         self.problem = ""
         self.failed = False
         self.respawn: Path | None = None     # start this exe after closing (self-update)
@@ -145,6 +137,7 @@ class Runner:
         # with a private link, admin/till go through the tunnel: don't open port 8000 to the (shared) Wi-Fi
         host = "127.0.0.1" if s.private_hostname else s.host
         self.start_page = "/admin"
+        self.links = connect_links(cfg)
         self._print_banner(cfg)
         return [make_server(main_app, host, s.port),
                 make_server(public_app, "127.0.0.1", s.public_port)]
@@ -303,7 +296,7 @@ def _run_window(runner: Runner, root: Path) -> bool:
     win = tk.Tk()
     win.title("BOSS Beurs")
     win.configure(bg=BG)
-    win.geometry("420x330")
+    win.geometry("440x400")
     win.resizable(False, False)
     static = Path(__file__).parent / "static"
     try:
@@ -332,13 +325,24 @@ def _run_window(runner: Runner, root: Path) -> bool:
                          relief="flat", bd=0, highlightthickness=0, font=("Segoe UI", 11, "bold"), padx=12, pady=8,
                          cursor="hand2")
 
+    tablet = tk.Frame(win, bg=BG)
+    tablet.pack(fill="x", padx=16, pady=(0, 10))
+    tk.Label(tablet, text="Kassa tablet", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(side="left")
+    tablet_addr = tk.StringVar(value="...")
+    tk.Entry(tablet, textvariable=tablet_addr, state="readonly", readonlybackground=PANEL, fg=TEXT, relief="flat",
+             font=("Segoe UI", 11, "bold"), width=30).pack(side="left", padx=(8, 0), ipady=3)
+    public = {"url": None}
+
     grid = tk.Frame(win, bg=BG)
     grid.pack(fill="x", padx=16)
     for i, (text, path) in enumerate((("Admin", "/admin"), ("TV screen", "/ticker"), ("Setup", "/setup"))):
         button(grid, text, lambda p=path: webbrowser.open(url + p)).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
         grid.columnconfigure(i, weight=1)
+    pub_btn = button(grid, "Public link", lambda: public["url"] and webbrowser.open(public["url"] + "/ticker"))
+    pub_btn.config(state="disabled")
+    pub_btn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
     button(grid, "Program folder", lambda: os.startfile(str(root)) if os.name == "nt" else None).grid(
-        row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        row=1, column=2, sticky="ew", padx=(6, 0), pady=(6, 0))
     stop_btn = button(win, "Stop BOSS Beurs", lambda: ask_stop(), bg="#5b1520")
     stop_btn.pack(fill="x", padx=16, pady=(16, 0))
 
@@ -365,6 +369,10 @@ def _run_window(runner: Runner, root: Path) -> bool:
             try:
                 with urllib.request.urlopen(url + "/api/state?history=false", timeout=1) as r:
                     st = json.load(r)
+                public["url"] = (st.get("public") or {}).get("url")
+                pub_btn.config(state="normal" if public["url"] else "disabled")
+                links = runner.links or {}
+                tablet_addr.set(links.get("tablet") or "set a private link on the setup page")
                 text = "Running - crash!" if st.get("crash") else "Running - market open" if st.get("running") else "Running - market closed"
                 status.config(text=text, fg="#2fd47a")
             except Exception:

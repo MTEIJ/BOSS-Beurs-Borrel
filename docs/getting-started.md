@@ -32,7 +32,7 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 
 | When | What |
 |---|---|
-| Before | Start `BOSS-Beurs.exe`. Check the **Drinks** tab in admin: tick off what you don't sell tonight, drag them in the order you like (the Kassa uses the same order and folders). |
+| Before | Start the exe. Check the **Drinks** tab in admin: tick off what you don't sell tonight, drag them in the order you like (the Kassa uses the same order and folders). |
 | Before | Free keg? Type `0` in **Fixed €** for that drink. |
 | Doors open | **Open**. Open the TV screen, press F11, click **Sound** once (for the crash siren). |
 | During | Prices change every 2 minutes. Random crashes happen by themselves; the **Crash** button starts one right away. |
@@ -58,7 +58,7 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 | Problem | Fix |
 |---|---|
 | Setup says Zettle doesn't accept the key | Make a new key on my.zettle.com → API keys (see the setup page for the boxes to tick). |
-| The tablet can't connect | Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
+| The tablet can't connect | Admin → Settings → **Connect** shows the address to type in the Kassa app. Same Wi-Fi as the laptop? Or use the private link ([online links](online-links.md)). |
 | The public link doesn't work | See the status in admin; check the Cloudflare routes ([online links](online-links.md)). |
 | Starting takes a few seconds longer than usual | It is installing a new version - that only happens at start-up, never during a borrel. |
 | The program closed by itself / no BOSS Beurs window | Look in `data/beurs.log` in the program folder, or ask the IT person of BOSS. |

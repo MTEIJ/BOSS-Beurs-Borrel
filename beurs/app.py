@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import io
 import logging
+import socket
 import time
 from pathlib import Path
 
@@ -60,6 +61,12 @@ class ItemIn(BaseModel):
     ceiling: float | None = None
     cost: float | None = None
     category: str | None = None
+    name: str | None = None                  # empty = back to the name from Zettle
+
+
+class FolderIn(BaseModel):
+    old: str
+    new: str
 
 
 class PosLine(BaseModel):
@@ -177,6 +184,25 @@ def access_verifier(team: str, aud: str):
             log.warning("Cloudflare Access token rejected: %s", e)
             return False
     return verify
+
+
+def lan_ip() -> str:
+    """This laptop's address on the local network (for a tablet on the same Wi-Fi)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def connect_links(cfg: Config) -> dict:
+    """Where each device should go. tablet = what to type in the Kassa app."""
+    s = cfg.server
+    private = ("https://" + s.private_hostname.removeprefix("https://").rstrip("/")) if s.private_hostname else None
+    wifi = None if private or s.host in ("127.0.0.1", "localhost") else f"http://{lan_ip()}:{s.port}"
+    return {"tablet": private or wifi, "private": private, "wifi": wifi,
+            "local": f"http://127.0.0.1:{s.port}"}
 
 
 def add_access_guard(app: FastAPI, cfg: Config) -> None:
@@ -394,9 +420,11 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
                 market.set_fixed(body.drink_id, body.fixed)
             if body.floor is not None or body.ceiling is not None or body.cost is not None:
                 market.set_limits(body.drink_id, body.floor, body.ceiling, body.cost)
+            if body.name is not None:
+                market.set_name(body.drink_id, body.name)
             if body.category is not None:   # empty = back to the category from Zettle
                 market.set_category(body.drink_id, body.category.strip() or defaults.get(body.drink_id, {}).get("category", ""))
-            if any(v is not None for v in (body.floor, body.ceiling, body.cost, body.category)):
+            if any(v is not None for v in (body.floor, body.ceiling, body.cost, body.category, body.name)):
                 save_layout()
         except ValueError as e:
             raise HTTPException(400, str(e))
@@ -570,6 +598,20 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         save_layout()
         return {"ok": True, "items": len(ids)}
 
+    @app.post("/api/admin/folder_rename", dependencies=[Depends(require_pin)])
+    async def folder_rename(body: FolderIn):
+        if not body.old:
+            raise HTTPException(400, "Drinks without a folder can't be renamed as a group")
+        try:
+            n = market.rename_folder(body.old, body.new)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if not n:
+            raise HTTPException(404, "Unknown folder")
+        save_layout()
+        await push_current()
+        return {"ok": True, "items": n}
+
     @app.post("/api/admin/category_visibility", dependencies=[Depends(require_pin)])
     async def category_visibility(body: dict):
         """Switch a whole category on or off the beurs."""
@@ -604,7 +646,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         bridge = state["bridge"]
         return {"mode": cfg.mode, "sales": dataclasses.asdict(cfg.sales), "warnings": cfg.warnings, "sync": status(),
                 "skipped": bridge.skipped if bridge else [],
-                "category": cfg.zettle.category}
+                "category": cfg.zettle.category, "links": connect_links(cfg)}
 
     @app.post("/api/admin/reload", dependencies=[Depends(require_pin)])
     async def reload_items():

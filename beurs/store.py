@@ -203,6 +203,8 @@ def apply_items(market, path: Path) -> None:
             log.warning("items.json: %s: %s", it["name"], e)
         if it.get("folder") is not None:
             market.set_category(did, it["folder"])
+        if it.get("label"):
+            market.set_name(did, it["label"])
     for did in hidden:          # off the beurs: normal price
         if did not in market.hidden:
             market.hidden.add(did)
@@ -223,6 +225,7 @@ def save_items(market, path: Path, defaults: dict) -> None:
         names.add(_norm(name))
         current.append({
             "name": name,
+            "label": None if s.cfg.name == name else s.cfg.name,     # renamed on the beurs
             "on": did not in market.hidden,
             "folder": None if "category" in d and s.cfg.category == d["category"] else s.cfg.category,
             "min": val(s.cfg.floor, d.get("floor")),
@@ -233,7 +236,7 @@ def save_items(market, path: Path, defaults: dict) -> None:
     current += [it for it in read_items(path) if _norm(it["name"]) not in names]
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_json(path, {"about": "BOSS Beurs Borrel item layout - edit it on the admin page. "
-                                "folder/min/max/cost null = as in Zettle.", "items": current})
+                                "label/folder/min/max/cost null = as in Zettle.", "items": current})
 
 
 def _num(x):

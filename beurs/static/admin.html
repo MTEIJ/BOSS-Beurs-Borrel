@@ -37,6 +37,10 @@
   .figures .big { font-size: 46px; line-height: 1; }
   #pnlNote:empty { display: none; }
   #noiseLevel { padding: 6px 8px; }
+  .links-t td { padding: 8px 12px 8px 0; vertical-align: baseline; }
+  .links-t td:first-child { color: var(--muted); white-space: nowrap; width: 11em; }
+  .links-t code { font-family: var(--sans); font-weight: 700; color: var(--text); user-select: all; }
+  .links-t .btn { margin-left: 10px; }
   .figures .sub { display: flex; flex-wrap: wrap; gap: 6px 28px; color: var(--muted); padding-bottom: 6px; }
   .figures .sub b { color: var(--text); font-size: 19px; margin-left: 4px; }
   .figures p { flex-basis: 100%; }
@@ -66,6 +70,18 @@
   .sortcell { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
   .drag { cursor: grab; color: var(--muted); padding: 2px 4px; font-weight: 700; user-select: none; }
   tr.dragging { opacity: .4; }
+  .dragging { opacity: .4; }
+  tr.grp td { background: var(--panel-2); border-top: 1px solid rgba(255,255,255,.18); padding-top: 9px; padding-bottom: 9px; }
+  tr.grp.drag-over td { border-top: 2px solid var(--gold); }
+  .grpname { font-weight: 700; font-size: 15px; }
+  input.grpname, input.nm { background: transparent; border: 1px solid transparent; padding: 3px 6px; color: var(--text); font-weight: 700; }
+  input.grpname:hover, input.nm:hover { border-color: rgba(255,255,255,.18); }
+  input.grpname:focus, input.nm:focus { border-color: var(--gold); background: #0d0507; }
+  input.nm { width: 13em; font-size: 15px; }
+  input.grpname { width: 12em; }
+  .fold { background: none; border: 0; color: var(--muted); width: 22px; padding: 0; font-size: 14px; }
+  .cnt { margin-left: 12px; font-size: 13px; }
+  select.cat-sel { padding: 4px 6px; font-size: 14px; max-width: 11em; }
   tr.drag-over td { border-top: 2px solid var(--gold); }
   .wrapt { overflow-x: auto; }
   .adv { display: none; }
@@ -134,7 +150,7 @@
 
       <section class="block links">
         <div><span class="label">Status</span><span id="healthMsg"></span><span class="muted" id="sellingWith"></span></div>
-        <div><span class="label">Screens</span><a href="/ticker" target="_blank">TV screen</a><a href="/pos" target="_blank">Kassa</a><span id="pubMsg"></span></div>
+        <div><span class="label">Screens</span><a href="/ticker" target="_blank">TV screen</a><a href="/pos" target="_blank">Kassa</a></div>
         <div><span class="label">Download</span><a href="#" onclick="download('summary'); return false">Summary CSV</a><a href="#" onclick="download('sales'); return false">Sales CSV</a></div>
       </section>
 
@@ -157,8 +173,8 @@
         </div>
         <b class="down" id="visMsg"></b>
         <div class="wrapt"><table>
-          <thead><tr><th title="Drag or use the arrows to sort; the order is remembered">Order</th><th title="On the beurs">On</th><th>Drink</th>
-            <th title="Folder on the Kassa: the Zettle category, or type your own">Category</th><th class="r">Normal</th><th class="r">Now</th>
+          <thead><tr><th title="Drag drinks and folders to sort them; the Kassa uses the same order">Order</th><th title="On the beurs">On</th><th title="Click a name to rename it">Drink</th>
+            <th title="Folder on the Kassa">Folder</th><th class="r">Normal</th><th class="r">Now</th>
             <th class="r" title="Type a price to fix it (e.g. 0 for a free keg). Empty = market price.">Fixed €</th>
             <th class="r adv" title="Lowest price the market may go">Min €</th><th class="r adv" title="Highest price the market may go">Max €</th><th class="r adv" title="Purchase cost per unit">Cost €</th>
             <th class="r">Sold</th><th class="r adv">vs normal</th><th class="r adv">Margin</th><th class="r" title="Add or remove sales by hand">Correct sales</th></tr></thead>
@@ -196,7 +212,12 @@
       </section>
 
       <section class="block">
-        <h2>Connections</h2>
+        <h2>Connect</h2>
+        <table class="links-t"><tbody id="connectRows"></tbody></table>
+      </section>
+
+      <section class="block">
+        <h2>Zettle</h2>
         <div class="msg" id="syncMsg"></div>
         <div class="hint" id="syncTimes" style="margin-top:6px"></div>
         <div id="warnings"></div>
@@ -404,37 +425,98 @@ async function saveOrder(ids) {
   catch (err) { $("visMsg").textContent = "Order not saved: " + err.message; }
   rowsKey = ""; tick();
 }
-function moveItem(id, dir) {      // swap with the neighbour in the list as shown (search may filter it)
-  const other = lastShown[lastShown.indexOf(id) + dir];
-  if (!other) return;
-  const ids = [...lastOrder], i = ids.indexOf(id), j = ids.indexOf(other);
-  [ids[i], ids[j]] = [ids[j], ids[i]];
-  saveOrder(ids);
+/* ---------- drinks, grouped by Kassa folder (same order as on the tablet) ---------- */
+let dragKind = null, collapsed = new Set(), lastGroups = [];
+function groupsOf(drinks) {      // folders in order of their first drink; "" = no folder (home screen)
+  const out = [], at = new Map();
+  for (const d of drinks) {
+    const f = d.folder || "";
+    if (!at.has(f)) { at.set(f, out.length); out.push({ folder: f, ids: [] }); }
+    out[at.get(f)].ids.push(d.id);
+  }
+  return out;
 }
-function onDragStart(e, id) { dragId = id; holdTable = Date.now() + 60000; e.currentTarget.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; }
-function onDragEnd(e) { dragId = null; holdTable = 0; document.querySelectorAll("tr.dragging, tr.drag-over").forEach(el => el.classList.remove("dragging", "drag-over")); }
-function onDragOver(e, id) { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; e.currentTarget.classList.add("drag-over"); }
+function onDragStart(e, kind, id) { dragKind = kind; dragId = id; holdTable = Date.now() + 60000; e.currentTarget.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.stopPropagation(); }
+function onDragEnd(e) { dragId = dragKind = null; holdTable = 0; document.querySelectorAll(".dragging, .drag-over").forEach(el => el.classList.remove("dragging", "drag-over")); }
+function onDragOver(e) { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; e.currentTarget.classList.add("drag-over"); }
 function onDragLeave(e) { e.currentTarget.classList.remove("drag-over"); }
-function onDrop(e, targetId) {
+async function onDrop(e, kind, target) {
   e.preventDefault(); e.currentTarget.classList.remove("drag-over");
-  if (!dragId || dragId === targetId) return;
-  const ids = [...lastOrder], from = ids.indexOf(dragId);
-  ids.splice(from, 1); ids.splice(ids.indexOf(targetId), 0, dragId);
+  const what = dragKind, id = dragId; onDragEnd(e);
+  if (!id || id === target) return;
+  if (what === "grp") {           // move a whole folder before the target folder
+    if (kind !== "grp") return;
+    const g = [...lastGroups], from = g.findIndex(x => x.folder === id), moving = g.splice(from, 1)[0];
+    g.splice(g.findIndex(x => x.folder === target), 0, moving);
+    return saveOrder(g.flatMap(x => x.ids));
+  }
+  // a drink: onto another drink = before it; onto a folder header = first in that folder
+  const toFolder = kind === "grp" ? target : (S.drinks.find(d => d.id === target) || {}).folder || "";
+  const ids = [...lastOrder]; ids.splice(ids.indexOf(id), 1);
+  const before = kind === "grp" ? (lastGroups.find(x => x.folder === target) || { ids: [] }).ids.find(x => x !== id) : target;
+  ids.splice(before ? ids.indexOf(before) : ids.length, 0, id);
+  const d = S.drinks.find(x => x.id === id);
+  if (d && (d.folder || "") !== toFolder && toFolder) {
+    try { await post("/api/admin/item", { drink_id: id, category: toFolder }); } catch (err) { $("visMsg").textContent = "Not moved: " + err.message; }
+  }
   saveOrder(ids);
 }
+async function renameDrink(el) {
+  try { await post("/api/admin/item", { drink_id: el.dataset.id, name: el.value.trim() }); flashInput(el, true); $("visMsg").textContent = ""; }
+  catch (err) { flashInput(el, false); $("visMsg").textContent = "Not renamed: " + err.message; }
+  rowsKey = ""; tick();
+}
+async function renameFolder(el) {
+  const v = el.value.trim();
+  if (!v || v === el.dataset.old) { el.value = el.dataset.old; return; }
+  try { await post("/api/admin/folder_rename", { old: el.dataset.old, new: v }); $("visMsg").textContent = ""; }
+  catch (err) { el.value = el.dataset.old; $("visMsg").textContent = "Not renamed: " + err.message; }
+  rowsKey = ""; tick();
+}
+async function folderVisible(folder, on) {
+  try { await post("/api/admin/category_visibility", { category: folder || "Other", visible: on }); $("visMsg").textContent = ""; }
+  catch (err) { $("visMsg").textContent = "Could not switch: " + err.message; }
+  rowsKey = ""; tick();
+}
+async function pickFolder(el) {
+  let v = el.value;
+  if (v === "__new") {
+    v = (window.prompt("Name of the new folder") || "").trim();
+    if (!v) { rowsKey = ""; return tick(); }
+  }
+  try { await post("/api/admin/item", { drink_id: el.dataset.id, category: v }); $("visMsg").textContent = ""; }
+  catch (err) { $("visMsg").textContent = "Not moved: " + err.message; }
+  rowsKey = ""; tick();
+}
+function toggleFolder(f) { if (collapsed.has(f)) collapsed.delete(f); else collapsed.add(f); rowsKey = ""; renderItems(S, $("search").value.trim().toLowerCase()); }
 function renderItems(s, q) {
   lastOrder = s.drinks.map(d => d.id);
-  const list = s.drinks.filter(d => !q || (d.name + " " + d.symbol + " " + d.category).toLowerCase().includes(q));
+  lastGroups = groupsOf(s.drinks);
+  const list = s.drinks.filter(d => !q || (d.name + " " + d.original + " " + d.symbol + " " + d.category).toLowerCase().includes(q));
   lastShown = list.map(d => d.id);
-  $("cats").innerHTML = [...new Set(s.drinks.map(d => d.category))].map(c => `<option value="${esc(c)}">`).join("");
-  const key = lastShown.join();
+  const folders = lastGroups.map(g => g.folder).filter(Boolean);
+  $("cats").innerHTML = folders.map(c => `<option value="${esc(c)}">`).join("");
+  const byId = new Map(list.map(d => [d.id, d]));
+  const key = lastShown.join() + "|" + s.drinks.map(d => d.folder + ":" + d.name).join() + "|" + [...collapsed].join();
   if (key !== rowsKey) {          // build the rows once; afterwards only update values
     rowsKey = key;
-    $("rows").innerHTML = list.map(d => `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event,'${d.id}')" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'${d.id}')">
-      <td><div class="sortcell"><span class="drag" title="Drag to reorder">⋮⋮</span><button class="btn small" onclick="moveItem('${d.id}',-1)" title="Move up">▲</button><button class="btn small" onclick="moveItem('${d.id}',1)" title="Move down">▼</button></div></td>
+    const opts = (cur) => folders.map(f => `<option value="${esc(f)}"${f === cur ? " selected" : ""}>${esc(f)}</option>`).join("") +
+      (cur ? "" : `<option value="" selected>No folder</option>`) + `<option value="__new">New folder…</option>`;
+    $("rows").innerHTML = lastGroups.map(g => {
+      const shown = g.ids.filter(id => byId.has(id)); if (!shown.length) return "";
+      const all = g.ids.map(id => s.drinks.find(d => d.id === id)), on = all.filter(d => !d.hidden).length;
+      const open = !collapsed.has(g.folder) || q;
+      const name = g.folder ? `<input class="grpname" data-old="${esc(g.folder)}" value="${esc(g.folder)}" onchange="renameFolder(this)" title="Click to rename this folder">` : `<span class="grpname">No folder <span class="muted">(home screen)</span></span>`;
+      const head = `<tr class="grp" draggable="true" ondragstart="onDragStart(event,'grp',${esc(JSON.stringify(g.folder))})" ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'grp',${esc(JSON.stringify(g.folder))})">
+        <td><span class="drag" title="Drag to move the whole folder">⋮⋮</span></td>
+        <td><input type="checkbox" ${on ? "checked" : ""} onchange="folderVisible(${esc(JSON.stringify(g.folder))}, this.checked)" title="Whole folder on or off"></td>
+        <td colspan="12"><button class="fold" onclick="toggleFolder(${esc(JSON.stringify(g.folder))})">${open ? "▾" : "▸"}</button>${name}<span class="muted cnt">${on} of ${all.length} on</span></td></tr>`;
+      if (!open) return head;
+      return head + shown.map(id => { const d = byId.get(id); return `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'item','${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'item','${d.id}')">
+      <td><span class="drag" title="Drag to reorder, or onto another folder">⋮⋮</span></td>
       <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
-      <td><b>${esc(d.name)}</b> <span class="muted" style="font-size:12px; margin-left:4px">${esc(d.symbol)}</span></td>
-      <td><input class="fi cat-in" data-id="${d.id}" data-f="category" list="cats" placeholder="Other"></td>
+      <td><input class="nm" data-id="${d.id}" value="${esc(d.name)}" onchange="renameDrink(this)" title="${d.original !== d.name ? "Zettle name: " + esc(d.original) + ". Empty = back to that name." : "Click to rename"}"></td>
+      <td><select class="cat-sel" data-id="${d.id}" onchange="pickFolder(this)">${opts(d.folder || "")}</select></td>
       <td class="r num" data-k="base"></td><td class="r num" data-k="now"></td>
       <td class="r"><input class="fi num" data-id="${d.id}" data-f="fixed" placeholder="market" inputmode="decimal"></td>
       <td class="r adv"><input class="fi num" data-id="${d.id}" data-f="floor" inputmode="decimal"></td>
@@ -443,14 +525,15 @@ function renderItems(s, q) {
       <td class="r num" data-k="sold"></td><td class="r num adv" data-k="eff"></td><td class="r num adv" data-k="margin"></td>
       <td class="r" style="white-space:nowrap"><button class="btn small" onclick="sale('${d.id}',-1)" title="Remove">−</button>
         <input class="qty num" data-id="${d.id}" value="1" inputmode="numeric" title="How many">
-        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`).join("");
+        <button class="btn small" onclick="sale('${d.id}',1)" title="Add">+</button></td></tr>`; }).join("");
+    }).join("");
   }
   const f2 = (x) => x.toFixed(2).replace(".", ",");
   list.forEach(d => {
     const tr = document.querySelector(`tr[data-row="${d.id}"]`); if (!tr) return;
     tr.querySelectorAll("td").forEach((td, i) => td.classList.toggle("hid", d.hidden && i > 1));
     const cb = tr.querySelector("input.vis"); if (document.activeElement !== cb) cb.checked = !d.hidden;
-    inputVal(tr.querySelector('[data-f="category"]'), d.category === "Other" ? "" : d.category);
+    inputVal(tr.querySelector("input.nm"), d.name);
     tr.querySelector('[data-k="base"]').textContent = eur(d.base);
     const now = tr.querySelector('[data-k="now"]'); now.textContent = eur(d.price); now.className = "r num " + d.trend;
     const fx = tr.querySelector('[data-f="fixed"]'); inputVal(fx, d.fixed == null ? "" : f2(d.fixed)); fx.classList.toggle("fixed", d.fixed != null);
@@ -533,9 +616,31 @@ async function checkUpdate() {
     };
   } catch (e) {}
 }
+/* ---------- Settings → Connect: which address each device uses ---------- */
+let LINKS = null;
+function copyText(btn, text) {
+  const done = () => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1200); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => {});
+  else { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
+}
+function renderConnect(s) {
+  if (!LINKS) return;
+  const pub = s && s.public, pubUrl = pub && pub.url;
+  const row = (who, url, note) => `<tr><td>${who}</td><td>${url ? `<code>${esc(url)}</code><button class="btn small quiet" onclick="copyText(this, ${esc(JSON.stringify(url))})">Copy</button> <a href="${esc(url)}" target="_blank" style="margin-left:6px">Open</a>` : ""}
+    ${note ? `<div class="hint">${note}</div>` : ""}</td></tr>`;
+  const html = [
+    row("Kassa tablet", LINKS.tablet, LINKS.tablet ? "Type this in the Kassa app: ⋮ → Change laptop address." :
+        "Not reachable from a tablet: set a private link on the setup page, or let the program listen on the Wi-Fi."),
+    LINKS.private ? row("Admin on a phone", LINKS.private + "/admin", "Behind the Cloudflare e-mail login.") : "",
+    row("TV on this laptop", LINKS.local + "/ticker", ""),
+    row("Guests and other TVs", pubUrl ? pubUrl + "/ticker" : "", !pub ? "Public link off (setup page)." : pubUrl ? "Also shown as a QR code on the TV." : `Public link ${esc(pub.status || "starting")}…`),
+  ].join("");
+  if ($("connectRows").dataset.html !== html) { $("connectRows").innerHTML = html; $("connectRows").dataset.html = html; }
+}
 async function loadInfo() {
   checkUpdate();
   const info = await api("/api/admin/info");
+  LINKS = info.links || null; renderConnect(S);
   $("warnings").innerHTML = (info.warnings || []).map(w => `<div class="msg warn" style="margin-top:8px">${esc(w)}</div>`).join("") +
     (info.skipped && info.skipped.length ? `<div class="msg" style="margin-top:8px">Not on the beurs (no fixed price in Zettle): ${esc(info.skipped.join(", "))}</div>` : "");
   $("reloadBtn").parentElement.hidden = !!(info.sales && info.sales.demo);
@@ -568,9 +673,7 @@ async function tick() {
     (sy.backup_file ? `<br>Backup: ${esc(sy.backup_file)}` : "") + (sy.restored === true ? "<br>Normal prices are back in Zettle" : "") : "") +
     (sy.errors && sy.errors.length ? `<br>Recent problems:<br>` + sy.errors.map(e => "· " + esc(e.text)).join("<br>") : "");
 
-  const pub = s.public;
-  $("pubMsg").innerHTML = !pub ? '<span class="muted">Public link off</span>' :
-    pub.url ? `<a href="${esc(pub.url)}/ticker" target="_blank">Public link</a>` : `<span class="muted">Public link ${esc(pub.status)}…</span>`;
+  renderConnect(s);
 
   renderPnl(s); renderPrices(s);
   $("kSold").textContent = s.totals.sold.toFixed(0);

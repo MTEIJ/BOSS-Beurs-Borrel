@@ -279,3 +279,26 @@ def test_demo_switch_restarts_the_program(tmp_path):
         assert c.post("/api/admin/sales", headers=pin, json={"demo": False}).json()["restart"] is True
         import time; time.sleep(0.5)
     assert restarts == [1]
+
+
+def test_rename_drinks_and_folders_is_saved(tmp_path):
+    cfg, fake, main, public = make("zettle-read", tmp_path)
+    admin = {"X-Admin-Pin": "1234"}
+    with TestClient(main) as c:
+        bier = next(d for d in c.get("/api/state").json()["drinks"] if d["name"] == "Bier")
+        assert c.post("/api/admin/item", headers=admin, json={"drink_id": bier["id"], "name": "Pils"}).status_code == 200
+        folder = bier["folder"] or "Bier"
+        if not bier["folder"]:
+            c.post("/api/admin/item", headers=admin, json={"drink_id": bier["id"], "category": folder})
+        assert c.post("/api/admin/folder_rename", headers=admin, json={"old": folder, "new": "Tap"}).status_code == 200
+        assert c.post("/api/admin/folder_rename", headers=admin, json={"old": "Nope", "new": "X"}).status_code == 404
+        d = next(d for d in c.get("/api/state").json()["drinks"] if d["id"] == bier["id"])
+        assert (d["name"], d["original"], d["folder"]) == ("Pils", "Bier", "Tap")
+        assert c.get("/api/admin/info", headers=admin).json()["links"]["local"].startswith("http://127.0.0.1")
+    assert saved(tmp_path, "Bier")["label"] == "Pils"
+    cfg2, fake2, main2, public2 = make("zettle-read", tmp_path)
+    with TestClient(main2) as c:
+        d = next(d for d in c.get("/api/state").json()["drinks"] if d["original"] == "Bier")
+        assert (d["name"], d["folder"]) == ("Pils", "Tap")
+        c.post("/api/admin/item", headers=admin, json={"drink_id": d["id"], "name": ""})   # back to the Zettle name
+        assert next(x for x in c.get("/api/state").json()["drinks"] if x["id"] == d["id"])["name"] == "Bier"
