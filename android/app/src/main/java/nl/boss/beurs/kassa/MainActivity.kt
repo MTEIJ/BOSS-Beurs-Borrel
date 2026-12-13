@@ -12,10 +12,12 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.net.Uri
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -31,6 +33,8 @@ import com.zettle.sdk.features.show
 import com.zettle.sdk.ui.ZettleResult
 import com.zettle.sdk.ui.zettleResult
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.concurrent.thread
 
 /**
@@ -92,10 +96,71 @@ class MainActivity : ComponentActivity() {
     @Volatile private var setupShown = false
     private fun onSetupPage(): Boolean = setupShown
 
-    /** Open the till page of the laptop (leaves the setup page). */
+    /** Open the Kassa page of the laptop (leaves the setup and offline pages). */
     private fun openServer(server: String) {
         setupShown = false
+        stopOfflineRetry()
         web.loadUrl("$server/pos")
+    }
+
+    // ---------- laptop offline: own screen instead of the Cloudflare / WebView error page ----------
+    @Volatile private var offlineShown = false
+    private val offlineRetry = object : Runnable {
+        override fun run() {
+            if (!offlineShown) return
+            val server = prefs.getString("server", null) ?: return
+            thread {
+                val up = reachable(server)
+                runOnUiThread {
+                    if (!offlineShown) return@runOnUiThread
+                    if (up) openServer(server) else handler.postDelayed(this, 5000)
+                }
+            }
+        }
+    }
+
+    private fun stopOfflineRetry() {
+        offlineShown = false
+        handler.removeCallbacks(offlineRetry)
+    }
+
+    /** True when the beurs program answers. Cloudflare answers 502/521/522/523/524/530 when the laptop is
+     *  off or BOSS Beurs is not running; a redirect to the Cloudflare login still counts as reachable. */
+    private fun reachable(server: String): Boolean = try {
+        val c = URL("$server/api/state?history=false").openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 4000
+        c.readTimeout = 4000
+        CookieManager.getInstance().getCookie(server)?.let { c.setRequestProperty("Cookie", it) }
+        val code = c.responseCode
+        c.disconnect()
+        code in 200..499
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun showOffline(detail: String) {
+        val server = prefs.getString("server", "") ?: ""
+        val html = """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{background:#12070a;color:#f6ecee;font-family:"Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
+            .b{max-width:560px;padding:24px}h1{font-family:Georgia,serif;margin:0 0 8px;font-size:32px}p{color:#b79aa1;font-size:17px;line-height:1.45}
+            .s{color:#f3c969;font-weight:700}small{color:#7d666b}
+            button{margin:14px 10px 0 0;font-size:19px;padding:14px 22px;border:0;background:#7b1f2d;color:#fff;font-weight:600}button.n{background:#3a2329}</style></head><body><div class="b">
+            <h1>Laptop offline</h1>
+            <p>The Kassa can't reach the beurs laptop. Check that the laptop is on, has internet, and that the BOSS Beurs window is open.</p>
+            <p class="s" id="t">Trying again automatically…</p>
+            <button onclick="Kassa.reload()">Try now</button><button class="n" onclick="Kassa.changeServer()">Change laptop address</button>
+            <p><small>${server.replace("<", "&lt;")} · ${detail.replace("<", "&lt;")}</small></p>
+            </div></body></html>""".trimIndent()
+        runOnUiThread {
+            setupShown = false
+            web.stopLoading()
+            web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null)
+            handler.removeCallbacks(offlineRetry)
+            offlineShown = true
+            handler.postDelayed(offlineRetry, 5000)
+        }
     }
 
     private val prefs by lazy { getSharedPreferences("kassa", Context.MODE_PRIVATE) }
@@ -152,8 +217,13 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
-                if (req.isForMainFrame) showSetup("Could not reach ${prefs.getString("server", "")} (${err.description}). " +
-                        "Is the beurs app running on the laptop, and does this tablet have internet / the same Wi-Fi?")
+                if (req.isForMainFrame) showOffline(err.description?.toString() ?: "no connection")
+            }
+
+            // Cloudflare's own error page (laptop off / program not running) -> our offline screen
+            override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, res: WebResourceResponse) {
+                if (req.isForMainFrame && res.statusCode >= 500 && !onSetupPage())
+                    showOffline("error ${res.statusCode}")
             }
         }
         web.addJavascriptInterface(Bridge(), "Kassa")
@@ -171,6 +241,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicCheck)
+        handler.removeCallbacks(offlineRetry)
         super.onDestroy()
     }
 
@@ -195,6 +266,7 @@ class MainActivity : ComponentActivity() {
     private fun sendToPage(js: String) = runOnUiThread { web.evaluateJavascript(js, null) }
 
     private fun showSetup(error: String?) {
+        stopOfflineRetry()
         val current = prefs.getString("server", "") ?: ""
         val html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -146,7 +146,7 @@
   <main>
     <section class="shop">
       <div><div class="closedbar">Market closed - normal prices</div>
-        <div class="offbar" id="tillOff" hidden>The Kassa app is switched off in admin - ask the committee</div><div class="tabs" id="tabs"></div></div>
+        <div class="offbar" id="tillOff" hidden>The Kassa app is switched off in admin - ask the committee</div><div class="offbar" id="netOff" hidden>Laptop offline - reconnecting…</div><div class="tabs" id="tabs"></div></div>
       <div class="grid" id="grid"></div>
     </section>
     <aside class="cart">
@@ -282,8 +282,9 @@ function renderCart() {
   $("lines").innerHTML = lines.length ? lines.map(l => `<div class="line"><div><div class="n">${esc(l.d.name)}</div><div class="u">${eur(l.d.price)} each</div></div>
       <div class="qty"><button data-q="-1" data-id="${l.d.id}">−</button><b>${l.qty}</b><button data-q="1" data-id="${l.d.id}">+</button></div>
       <div class="lt">${eur(l.d.price * l.qty)}</div></div>`).join("") : `<div class="empty">Tap a drink to add it</div>`;
-  const off = !!(S && S.sales && !S.sales.till);
-  $("tillOff").hidden = !off;
+  const off = !!(S && S.sales && !S.sales.till) || offline;
+  $("tillOff").hidden = !(S && S.sales && !S.sales.till);
+  $("netOff").hidden = !offline;
   $("payCard").disabled = !lines.length || busy || !APP || off; $("payCash").disabled = !lines.length || busy || off;
   $("payCash").hidden = !(S && S.till_cash); $("payCard").parentElement.style.gridTemplateColumns = $("payCash").hidden ? "1fr" : "";
   $("payCard").title = APP ? "" : "Card payments only work in the BOSS Beurs Kassa app on the tablet";
@@ -413,8 +414,17 @@ async function recent() {
 
 /* ---------- loop ---------- */
 function render() { if (!S) return; renderTop(); renderTabs(); renderGrid(); renderCart(); }
+var offline = false, lastOk = Date.now();
 async function tick() {
-  try { S = await (await fetch("/api/state?history=false", { cache: "no-store" })).json(); render(); } catch (e) {}
+  try {
+    const r = await fetch("/api/state?history=false", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);     // e.g. Cloudflare 502/530: laptop or program is off
+    S = await r.json(); lastOk = Date.now();
+    if (offline) { offline = false; retryUnbooked(); }
+    render();
+  } catch (e) {
+    if (!offline && Date.now() - lastOk > 5000) { offline = true; render(); }
+  }
 }
 if (PIN) { $("app").hidden = false; tick(); recent(); retryUnbooked(); fetch("/api/pos/recent", { headers: { "X-Admin-Pin": PIN } }).then(r => { if (r.status === 401) lock("PIN changed - log in again"); else if (r.status === 429) lock("Too many wrong PINs - wait 5 minutes, then try again"); }); }
 else lock();
