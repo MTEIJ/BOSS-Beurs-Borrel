@@ -748,8 +748,15 @@ async function checkUpdate() {
       : `New version <b>${esc(u.latest.version)}</b> is out: <a href="${esc(u.latest.page)}" target="_blank">download it</a>.`;
     if ($("updBtn")) $("updBtn").onclick = async () => {
       $("updBtn").disabled = true; $("updBtn").textContent = "Downloading…";
+      const poll = setInterval(async () => {
+        try {
+          const g = await api("/api/admin/update/progress");
+          if (g.total && $("updBtn")) $("updBtn").textContent = `Downloading… ${Math.floor(g.done * 100 / g.total)}%`;
+        } catch (e) {}
+      }, 500);
       try {
         await post("/api/admin/update", {});
+        clearInterval(poll);
         bar.textContent = `Installing ${u.latest.version} - the program restarts and this page reloads by itself…`;
         restarting = true;
         await new Promise(r => setTimeout(r, 3000));
@@ -759,7 +766,7 @@ async function checkUpdate() {
         }
         location.reload();
       }
-      catch (err) { bar.className = "msg bad"; bar.textContent = "Update failed: " + err.message; }
+      catch (err) { clearInterval(poll); bar.className = "msg bad"; bar.textContent = "Update failed: " + err.message; }
     };
   } catch (e) {}
 }

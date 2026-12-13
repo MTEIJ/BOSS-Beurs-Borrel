@@ -3,7 +3,8 @@
 Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs-2.0.<build>.exe (or the
 older fixed name BOSS-Beurs.exe) attached: automatically at every start (before the beurs runs), and via "Update now"
 in admin. The running exe renames itself to BOSS-Beurs.old.exe (allowed on Windows) and the new one is started.
-A versioned file name (BOSS-Beurs-2.0.15.exe) becomes the new version's name; any other name is kept.
+The new file is called BOSS-Beurs-<new version>.exe (also when the old one was e.g. "BOSS-Beurs-2.0.15 (1).exe"
+from a second browser download); only the plain name BOSS-Beurs.exe is kept, so shortcuts to it keep working.
 """
 from __future__ import annotations
 
@@ -83,7 +84,7 @@ async def install(info: dict, progress=None) -> Path:
     if len(content) < 5_000_000 or content[:2] != b"MZ":
         raise RuntimeError("the download does not look like the BOSS-Beurs program")
     new.write_bytes(content)
-    target = exe.with_name(f"BOSS-Beurs-{info['version']}.exe") if VERSIONED.match(exe.name) else exe
+    target = exe if exe.name.lower() == ASSET.lower() else exe.with_name(f"BOSS-Beurs-{info['version']}.exe")
     if old.exists():
         old.unlink()
     exe.rename(old)

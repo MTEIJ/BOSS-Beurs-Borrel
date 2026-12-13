@@ -62,7 +62,8 @@ class Runner:
         self.servers: list[uvicorn.Server] = []
         self.ready = threading.Event()
         self.start_page = "/admin"
-        self.links: dict | None = None     # addresses for the window (tablet, ...)
+        self.links: dict | None = None
+        self.update_progress = {"done": 0, "total": 0, "step": ""}   # "Update now" in admin     # addresses for the window (tablet, ...)
         self.problem = ""
         self.failed = False
         self.respawn: Path | None = None     # start this exe after closing (self-update)
@@ -153,6 +154,10 @@ class Runner:
             return {"current": __version__, "can_update": updater.can_update(), "latest": info,
                     "updated_from": os.environ.get("BOSS_UPDATED_FROM")}
 
+        @app.get("/api/admin/update/progress", dependencies=[Depends(admin)])
+        def update_progress():
+            return self.update_progress
+
         @app.post("/api/admin/quit", dependencies=[Depends(admin)])
         async def quit_program():
             """Stop the whole program (Zettle prices are put back first)."""
@@ -166,10 +171,16 @@ class Runner:
             info = await updater.latest()
             if not info or not info["newer"]:
                 raise HTTPException(400, "Already the newest version")
+            p = self.update_progress
+            p.update(done=0, total=0, step="downloading")
             try:
-                self.respawn = await updater.install(info)
+                self.respawn = await updater.install(info, lambda d, t: p.update(done=d, total=t))
             except Exception as e:
+                p["step"] = ""
+                log.warning("Update failed: %s", e)
                 raise HTTPException(502, f"Update failed: {e}")
+            p["step"] = "restarting"
+            log.warning("Updated to %s, restarting as %s", info["version"], self.respawn.name)
             self.loop.call_later(0.5, self.stop)
             return {"ok": True, "version": info["version"]}
 
