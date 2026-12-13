@@ -69,7 +69,8 @@ def add_setup_routes(app: FastAPI, root: Path, on_saved: Callable[[], None],
             try:
                 guard(request)
             except HTTPException as e:
-                return {"locked": True, "error": e.detail if e.status_code == 403 else ""}
+                return {"locked": True, "error": e.detail if e.status_code == 403 else "",
+                        "problem": bool(problem and problem())}
         else:
             guard(request)
         return {

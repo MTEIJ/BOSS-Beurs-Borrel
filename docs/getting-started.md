@@ -50,7 +50,7 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 
 - **Admin → Settings**: how the bar sells (Kassa app / Zettle app / demo), price round, crash depth and
   length, target result (e.g. −50 to give away €50), cash on the Kassa.
-- **Admin → Settings → Setup**: Zettle key, PINs, links (needs the admin PIN, only on the laptop itself).
+- **Admin → Setup**: Zettle key, PINs, Cloudflare links (only on the laptop itself).
 - Forgot the admin PIN? It's in the `.env` file in the program folder (`ADMIN_PIN=`).
 
 ## Something's wrong

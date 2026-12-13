@@ -91,7 +91,9 @@ async function load() {
   const r = await fetch("/api/setup", { headers: { "X-Admin-Pin": PIN } });
   const d = await r.json();
   if (!r.ok) { $("problem").textContent = d.detail || "Not allowed"; show("problem", true); return; }
+  if (d.locked && !d.error && !d.problem) { location.replace("/admin#setup"); return; }   // set up: the setup lives in admin now
   if (d.locked) { show("lock", true); show("form", false); if (d.error) { $("problem").textContent = d.error; show("problem", true); } return; }
+  if (!d.first_time && !d.problem && !new URLSearchParams(location.search).has("page")) { location.replace("/admin#setup"); return; }   // set up: it lives in admin now
   show("lock", false); show("form", true);
   if (d.problem) { $("problem").textContent = d.problem; show("problem", true); }
   else $("toAdmin").hidden = false;

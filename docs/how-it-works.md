@@ -34,8 +34,8 @@
 | Target result | off | In euros vs normal prices: −50 = may give away €50, 20 = earn €20 extra |
 | Cash on the Kassa | off | |
 
-Drinks tab: drinks are grouped by Kassa folder, in the same order as on the tablet. Drag a drink to reorder it or onto
-another folder; drag a folder header to move the whole folder. Click a drink or folder name to rename it (an empty drink
+Drinks tab: the folders are listed on the left in Kassa order (drag to reorder, click to open one). Drag a drink to
+reorder it or drop it on a folder on the left; *Sort A–Z* / *Most sold* orders a whole folder at once. Click a drink or folder name to rename it (an empty drink
 name goes back to the Zettle name). Per drink: on/off, folder, **Fixed €**, **Min €**, **Max €**, **Cost €**.
 Saved in `data/items.json` and `data/settings.json`.
 

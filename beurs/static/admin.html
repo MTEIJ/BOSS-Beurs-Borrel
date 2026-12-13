@@ -37,6 +37,12 @@
   .figures .big { font-size: 46px; line-height: 1; }
   #pnlNote:empty { display: none; }
   #noiseLevel { padding: 6px 8px; }
+  .sugrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 20px; }
+  .sufield label { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .sufield label .muted { text-transform: none; letter-spacing: 0; margin-left: 4px; }
+  .sufield input { width: 100%; }
+  #suForm .hint { margin-top: 8px; }
+  #suForm .row { margin-top: 4px; }
   .links-t td { padding: 8px 12px 8px 0; vertical-align: baseline; }
   .links-t td:first-child { color: var(--muted); white-space: nowrap; width: 11em; }
   .links-t code { font-family: var(--sans); font-weight: 700; color: var(--text); user-select: all; }
@@ -79,6 +85,20 @@
   input.grpname:focus, input.nm:focus { border-color: var(--gold); background: #0d0507; }
   input.nm { width: 13em; font-size: 15px; }
   input.grpname { width: 12em; }
+  .drinks-l { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 900px) { .drinks-l { grid-template-columns: 1fr; } }
+  .flist { padding: 8px 0; position: sticky; top: 66px; max-height: calc(100vh - 80px); overflow: auto; }
+  .flist .fi-b { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--text);
+                 padding: 9px 14px; text-align: left; font-weight: 600; border-top: 2px solid transparent; }
+  .flist .fi-b:hover { background: var(--panel-2); }
+  .flist .fi-b.on { background: var(--boss); color: #fff; }
+  .flist .fi-b .c { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .flist .fi-b.on .c { color: #f1d3d9; }
+  .flist .fi-b.drag-over { border-top-color: var(--gold); }
+  .flist .sep { height: 1px; background: var(--line); margin: 6px 0; }
+  .flist .drag { padding: 0; }
+  .fhead { margin-bottom: 10px; min-height: 36px; }
+  .fhead .grpname { font-size: 18px; }
   .fold { background: none; border: 0; color: var(--muted); width: 22px; padding: 0; font-size: 14px; }
   .cnt { margin-left: 12px; font-size: 13px; }
   select.cat-sel { padding: 4px 6px; font-size: 14px; max-width: 11em; }
@@ -108,6 +128,7 @@
       <button data-tab="overview">Overview</button>
       <button data-tab="items">Drinks</button>
       <button data-tab="settings">Settings</button>
+      <button data-tab="setup">Setup</button>
     </nav>
     <span class="sp"></span>
     <span class="pill closed" id="status"><span class="dot"></span><span id="statusText">Closed</span></span></header>
@@ -159,7 +180,10 @@
 
     <!-- ================= ITEMS ================= -->
     <div class="page" data-page="items" hidden>
+      <div class="drinks-l">
+      <nav class="block flist" id="flist"></nav>
       <section class="block">
+        <div class="row fhead" id="fhead"></div>
         <div class="row" style="margin-bottom:10px">
           <input id="search" placeholder="Search" style="flex:1; min-width:180px">
           <span class="muted" id="onCount"></span>
@@ -181,6 +205,7 @@
           <tbody id="rows"></tbody>
         </table></div>
       </section>
+      </div>
     </div>
 
     <!-- ================= SETTINGS: before the borrel, or when something is wrong ================= -->
@@ -229,11 +254,46 @@
       <section class="block">
         <h2>Program</h2>
         <div class="row">
-          <a class="btn quiet small" href="/setup">Setup</a>
+          <a class="btn quiet small" href="#setup">Setup</a>
           <button class="btn small" id="quitBtn" title="Stops the beurs program on this laptop">Stop the beurs program</button>
           <span class="muted" id="verMsg"></span>
         </div>
       </section>
+    </div>
+
+    <!-- ================= SETUP: Zettle key, PINs, Cloudflare (only on the laptop itself) ================= -->
+    <div class="page" data-page="setup" hidden>
+      <div class="msg bad" id="suBlocked" hidden></div>
+      <form id="suForm" autocomplete="off" hidden>
+        <section class="block">
+          <h2>Zettle</h2>
+          <div class="sufield"><label>API key <span class="muted" id="suKeySaved"></span></label>
+            <input id="suKey" type="password" placeholder="paste a new key to replace it"></div>
+          <div class="hint">Make one at <a href="https://my.zettle.com/apps/api-keys" target="_blank">my.zettle.com → API keys</a> with
+            READ:PURCHASE, READ:PRODUCT and (for prices in the Zettle app) WRITE:PRODUCT. Empty = demo.</div>
+        </section>
+        <section class="block">
+          <h2>PINs</h2>
+          <div class="sugrid">
+            <div class="sufield"><label>Admin PIN <span class="muted">committee</span></label><input id="suAdmin" inputmode="numeric"></div>
+            <div class="sufield"><label>Kassa PIN <span class="muted">bartenders</span></label><input id="suTill" inputmode="numeric"></div>
+          </div>
+          <div class="hint">4 to 12 digits.</div>
+        </section>
+        <section class="block">
+          <h2>Cloudflare</h2>
+          <div class="sugrid">
+            <div class="sufield"><label>Public link <span class="muted">screens for everyone</span></label><input id="suPub" placeholder="beurs.example.nl"></div>
+            <div class="sufield"><label>Tunnel token <span class="muted" id="suTokSaved"></span></label><input id="suTok" type="password" placeholder="paste the token"></div>
+            <div class="sufield"><label>Private link <span class="muted">admin + Kassa app</span></label><input id="suPriv" placeholder="kassa.example.nl"></div>
+            <div class="sufield"><label>Access team name</label><input id="suTeam" placeholder="your-team"></div>
+            <div class="sufield"><label>Access AUD tag</label><input id="suAud" placeholder="64 characters"></div>
+          </div>
+          <div class="hint">Step by step: docs/online-links.md.</div>
+        </section>
+        <div class="row"><button class="btn go" id="suSave" type="submit">Save and restart</button><span id="suMsg"></span></div>
+      </form>
+    </div>
     </div>
   </div>
 </div>
@@ -253,7 +313,52 @@ function showTab(name) {
   document.querySelectorAll("[data-page]").forEach(p => p.hidden = p.dataset.page !== name);
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
   if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
+  if (name === "setup") loadSetup();
 }
+
+/* ---------- Setup tab: same settings as the first-run setup page; only works on the laptop itself ---------- */
+async function loadSetup() {
+  if (!PIN) return;
+  $("suMsg").textContent = "";
+  let d;
+  try {
+    const r = await fetch("/api/setup", { headers: { "X-Admin-Pin": PIN } });
+    d = await r.json();
+    if (!r.ok || d.locked) throw new Error(d.detail || d.error || "Not allowed");
+  } catch (e) {
+    $("suForm").hidden = true; $("suBlocked").hidden = false;
+    $("suBlocked").textContent = /laptop itself/.test(e.message) ? "The setup can only be changed on the beurs laptop itself (not through the online link)." : e.message;
+    return;
+  }
+  $("suBlocked").hidden = true; $("suForm").hidden = false;
+  $("suKeySaved").textContent = d.has_zettle_key ? "saved - leave empty to keep it" : "";
+  $("suTokSaved").textContent = d.has_tunnel_token ? "saved - leave empty to keep it" : "";
+  $("suKey").value = ""; $("suTok").value = "";
+  $("suAdmin").value = d.admin_pin; $("suTill").value = d.till_pin;
+  $("suPub").value = d.public_hostname; $("suPriv").value = d.private_hostname; $("suTeam").value = d.access_team; $("suAud").value = d.access_aud;
+}
+$("suForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = { zettle_api_key: $("suKey").value, admin_pin: $("suAdmin").value, till_pin: $("suTill").value,
+    public_hostname: $("suPub").value, cloudflare_tunnel_token: $("suTok").value, private_hostname: $("suPriv").value,
+    access_team: $("suTeam").value, access_aud: $("suAud").value };
+  $("suSave").disabled = true; $("suMsg").textContent = body.zettle_api_key.trim() ? "Checking the Zettle key…" : "Saving…";
+  try {
+    const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Pin": PIN }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+    PIN = body.admin_pin.trim(); try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
+    $("suMsg").textContent = "Saved - restarting…";
+    restarting = true;
+    await new Promise(r => setTimeout(r, 2500));
+    for (let i = 0; i < 90; i++) {
+      try { const r = await fetch("/api/state?history=false", { cache: "no-store" }); if (r.ok) { location.hash = "setup"; location.reload(); return; } } catch (e) {}
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    location.reload();
+  } catch (err) { $("suMsg").innerHTML = `<b class="down">Not saved: ${esc(err.message)}</b>`; }
+  $("suSave").disabled = false;
+});
 $("tabs").onclick = (e) => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 showTab(location.hash.slice(1));
@@ -279,6 +384,7 @@ async function login() {
   try { await api("/api/admin/info"); } catch (e) { return; }
   try { sessionStorage.setItem("beursPin", PIN); } catch (e) {}
   $("login").hidden = true; $("main").hidden = false; loadInfo(); loadSettings(); tick();
+  if (location.hash === "#setup") loadSetup();
 }
 $("loginBtn").onclick = login;
 $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
@@ -426,7 +532,7 @@ async function saveOrder(ids) {
   rowsKey = ""; tick();
 }
 /* ---------- drinks, grouped by Kassa folder (same order as on the tablet) ---------- */
-let dragKind = null, collapsed = new Set(), lastGroups = [];
+let dragKind = null, collapsed = new Set(), lastGroups = [], selFolder = null;   // null = first folder, "*" = all
 function groupsOf(drinks) {      // folders in order of their first drink; "" = no folder (home screen)
   const out = [], at = new Map();
   for (const d of drinks) {
@@ -488,6 +594,21 @@ async function pickFolder(el) {
   catch (err) { $("visMsg").textContent = "Not moved: " + err.message; }
   rowsKey = ""; tick();
 }
+function pickList(f) { selFolder = f; rowsKey = ""; renderItems(S, $("search").value.trim().toLowerCase()); }
+async function sortFolder(folder, how) {
+  const by = how === "az" ? (a, b) => a.name.localeCompare(b.name, "nl") : (a, b) => b.sold - a.sold || a.name.localeCompare(b.name, "nl");
+  const ids = lastGroups.flatMap(g => g.folder !== folder ? g.ids : g.ids.map(id => S.drinks.find(d => d.id === id)).sort(by).map(d => d.id));
+  saveOrder(ids);
+}
+function renderFolders(s) {
+  const btn = (f, label, on, total, drag) => `<button class="fi-b${selFolder === f ? " on" : ""}" onclick='pickList(${esc(JSON.stringify(f))})'
+      ${drag ? `draggable="true" ondragstart='onDragStart(event,"grp",${esc(JSON.stringify(f))})' ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop='onDrop(event,"grp",${esc(JSON.stringify(f))})'` : ""}>
+      ${drag ? '<span class="drag" title="Drag to change the folder order on the Kassa">⋮⋮</span>' : ""}<span>${label}</span><span class="c">${on}/${total}</span></button>`;
+  const cnt = (ids) => [ids.filter(id => !s.drinks.find(d => d.id === id).hidden).length, ids.length];
+  const html = btn("*", "All drinks", ...cnt(s.drinks.map(d => d.id)), false) + '<div class="sep"></div>' +
+    lastGroups.map(g => btn(g.folder, g.folder ? esc(g.folder) : '<span class="muted">No folder</span>', ...cnt(g.ids), true)).join("");
+  if ($("flist").dataset.html !== html) { $("flist").innerHTML = html; $("flist").dataset.html = html; }
+}
 function toggleFolder(f) { if (collapsed.has(f)) collapsed.delete(f); else collapsed.add(f); rowsKey = ""; renderItems(S, $("search").value.trim().toLowerCase()); }
 function renderItems(s, q) {
   lastOrder = s.drinks.map(d => d.id);
@@ -496,8 +617,20 @@ function renderItems(s, q) {
   lastShown = list.map(d => d.id);
   const folders = lastGroups.map(g => g.folder).filter(Boolean);
   $("cats").innerHTML = folders.map(c => `<option value="${esc(c)}">`).join("");
-  const byId = new Map(list.map(d => [d.id, d]));
-  const key = lastShown.join() + "|" + s.drinks.map(d => d.folder + ":" + d.name).join() + "|" + [...collapsed].join();
+  if (selFolder === null || (selFolder !== "*" && !lastGroups.some(g => g.folder === selFolder))) selFolder = lastGroups.length ? lastGroups[0].folder : "*";
+  renderFolders(s);
+  const one = selFolder !== "*" && !q;                 // one folder at a time: calm, short lists
+  const g1 = one ? lastGroups.find(g => g.folder === selFolder) : null;
+  const fh = !one ? `<b class="grpname">${q ? "Search results" : "All drinks"}</b>` :
+    `${g1.folder ? `<input class="grpname" data-old="${esc(g1.folder)}" value="${esc(g1.folder)}" onchange="renameFolder(this)" title="Click to rename this folder">` : `<b class="grpname">No folder</b> <span class="muted">(loose on the Kassa home screen)</span>`}
+     <label class="toggle"><input type="checkbox" ${g1.ids.some(id => !s.drinks.find(d => d.id === id).hidden) ? "checked" : ""} onchange='folderVisible(${esc(JSON.stringify(g1.folder))}, this.checked)'> Whole folder on</label>
+     <span class="sp" style="flex:1"></span><span class="muted">Sort</span>
+     <button class="btn small quiet" onclick='sortFolder(${esc(JSON.stringify(g1.folder))}, "az")'>A–Z</button>
+     <button class="btn small quiet" onclick='sortFolder(${esc(JSON.stringify(g1.folder))}, "sold")'>Most sold</button>`;
+  const fkey = (one ? "1" + g1.folder + g1.ids.length : "0" + q) + s.drinks.map(d => d.hidden ? 0 : 1).join("");
+  if ($("fhead").dataset.k !== fkey) { $("fhead").innerHTML = fh; $("fhead").dataset.k = fkey; }
+  const byId = new Map(list.filter(d => !one || (d.folder || "") === selFolder).map(d => [d.id, d]));
+  const key = selFolder + "|" + lastShown.join() + "|" + s.drinks.map(d => d.folder + ":" + d.name).join();
   if (key !== rowsKey) {          // build the rows once; afterwards only update values
     rowsKey = key;
     const opts = (cur) => folders.map(f => `<option value="${esc(f)}"${f === cur ? " selected" : ""}>${esc(f)}</option>`).join("") +
@@ -505,14 +638,13 @@ function renderItems(s, q) {
     $("rows").innerHTML = lastGroups.map(g => {
       const shown = g.ids.filter(id => byId.has(id)); if (!shown.length) return "";
       const all = g.ids.map(id => s.drinks.find(d => d.id === id)), on = all.filter(d => !d.hidden).length;
-      const open = !collapsed.has(g.folder) || q;
+      const open = true;
       const name = g.folder ? `<input class="grpname" data-old="${esc(g.folder)}" value="${esc(g.folder)}" onchange="renameFolder(this)" title="Click to rename this folder">` : `<span class="grpname">No folder <span class="muted">(home screen)</span></span>`;
       const head = `<tr class="grp" draggable="true" ondragstart="onDragStart(event,'grp',${esc(JSON.stringify(g.folder))})" ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'grp',${esc(JSON.stringify(g.folder))})">
         <td><span class="drag" title="Drag to move the whole folder">⋮⋮</span></td>
         <td><input type="checkbox" ${on ? "checked" : ""} onchange="folderVisible(${esc(JSON.stringify(g.folder))}, this.checked)" title="Whole folder on or off"></td>
-        <td colspan="12"><button class="fold" onclick="toggleFolder(${esc(JSON.stringify(g.folder))})">${open ? "▾" : "▸"}</button>${name}<span class="muted cnt">${on} of ${all.length} on</span></td></tr>`;
-      if (!open) return head;
-      return head + shown.map(id => { const d = byId.get(id); return `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'item','${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'item','${d.id}')">
+        <td colspan="12">${name}<span class="muted cnt">${on} of ${all.length} on</span></td></tr>`;
+      return (one ? "" : head) + shown.map(id => { const d = byId.get(id); return `<tr data-row="${d.id}" draggable="true" ondragstart="onDragStart(event,'item','${d.id}')" ondragend="onDragEnd(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'item','${d.id}')">
       <td><span class="drag" title="Drag to reorder, or onto another folder">⋮⋮</span></td>
       <td><input type="checkbox" class="vis" data-id="${d.id}" onchange="setVisible('${d.id}', this.checked)" title="On the beurs"></td>
       <td><input class="nm" data-id="${d.id}" value="${esc(d.name)}" onchange="renameDrink(this)" title="${d.original !== d.name ? "Zettle name: " + esc(d.original) + ". Empty = back to that name." : "Click to rename"}"></td>
