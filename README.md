@@ -25,9 +25,9 @@
 1. Download `BOSS-Beurs-<version>.exe` from the latest release and put it in its own folder.
 2. Start it. The BOSS Beurs window opens; keep it open during the borrel. The first time, the setup page
    asks for the Zettle API key and creates the PINs.
-3. In admin: **Open** the market. Put the TV screen full screen (F11) and click *Sound* once.
+3. In admin: **Open market**. Put the TV screen full screen (F11) and click *Sound* once.
 4. Bartenders open the *BOSS Beurs Kassa* app on the tablet and log in with the Kassa PIN.
-5. At the end: **Close** the market, then **Stop BOSS Beurs** in the window. Normal prices go back into Zettle.
+5. At the end: **Close market**, then **Exit BOSS Beurs** in the window. Normal prices go back into Zettle.
 
 The exe and the Kassa app update themselves from the GitHub releases.
 

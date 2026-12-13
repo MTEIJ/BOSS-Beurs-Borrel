@@ -76,10 +76,10 @@
     </div>
 
     <div class="err hidden" id="err"></div>
-    <button class="btn go big wide" id="save" type="submit">Save &amp; start the beurs</button>
+    <button class="btn go big wide" id="save" type="submit">Save &amp; start BOSS Beurs</button>
   </form>
 
-  <div id="starting" class="center hidden"><h2>Starting the beurs…</h2></div>
+  <div id="starting" class="center hidden"><h2>Starting BOSS Beurs…</h2></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -118,7 +118,7 @@ $("form").addEventListener("submit", async e => {
     try { sessionStorage.setItem("beursPin", body.admin_pin); } catch (e) {}
     show("form", false); show("starting", true); waitForBeurs();
   } catch (err) { $("err").textContent = err.message; show("err", true); }
-  $("save").disabled = false; $("save").textContent = "Save & start the beurs";
+  $("save").disabled = false; $("save").textContent = "Save & start BOSS Beurs";
 });
 async function waitForBeurs() {
   for (let i = 0; i < 120; i++) {

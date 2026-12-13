@@ -1,11 +1,11 @@
-"""Start the beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser.
+"""Start BOSS Beurs: BOSS-Beurs.exe / python run.py. Opens admin in your normal browser.
 
 The exe has no terminal: a small BOSS Beurs window shows it's running and has Admin / TV screen /
 Setup / Stop; closing it asks first. From source (python run.py) the terminal does that job.
 --headless: no browser, no window.
 
 Everything lives next to the program: .env (keys/PINs/links) and data/ (layout, settings, exports).
-The first start opens the setup page; after saving it the beurs starts by itself.
+The first start opens the setup page; after saving it the program starts by itself.
 """
 from __future__ import annotations
 
@@ -249,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         while not runner.done.wait(0.5):
             pass
     except KeyboardInterrupt:
-        print("\n  Stopping... (putting the Zettle prices back if needed)", flush=True)
+        print("\n  Exiting... (putting the Zettle prices back if needed)", flush=True)
         runner.stop()
         runner.done.wait(60)
     return _respawn(runner)
@@ -314,7 +314,7 @@ def _update_window(st: dict) -> None:
     bar = tk.Canvas(win, height=10, bg="#26121a", highlightthickness=0)
     bar.pack(fill="x", padx=16)
     fill = bar.create_rectangle(0, 0, 0, 10, fill="#2fd47a", width=0)
-    tk.Label(win, text="Don't close this window: the beurs starts by itself.", bg="#12070a", fg="#b79aa1",
+    tk.Label(win, text="Don't close this window: BOSS Beurs starts by itself.", bg="#12070a", fg="#b79aa1",
              font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(8, 0))
     win.protocol("WM_DELETE_WINDOW", lambda: None)      # closing halfway would leave no program
 
@@ -409,7 +409,7 @@ def _run_window(runner: Runner, root: Path) -> bool:
     pub_btn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
     button(grid, "Program folder", lambda: os.startfile(str(root)) if os.name == "nt" else None).grid(
         row=1, column=2, sticky="ew", padx=(6, 0), pady=(6, 0))
-    stop_btn = button(win, "Stop BOSS Beurs", lambda: ask_stop(), bg="#5b1520")
+    stop_btn = button(win, "Exit BOSS Beurs", lambda: ask_stop(), bg="#5b1520")
     stop_btn.pack(fill="x", padx=16, pady=(16, 0))
 
     stopping = {"on": False}
@@ -417,13 +417,13 @@ def _run_window(runner: Runner, root: Path) -> bool:
     def ask_stop():
         if stopping["on"]:
             return
-        if not messagebox.askyesno("Stop BOSS Beurs?",
+        if not messagebox.askyesno("Exit BOSS Beurs?",
                                    "The TV screen and the Kassa stop working.\n"
-                                   "Normal prices go back into Zettle.\n\nStop BOSS Beurs?",
+                                   "Normal prices go back into Zettle.\n\nExit BOSS Beurs?",
                                    icon="warning", default="no", parent=win):
             return
         stopping["on"] = True
-        status.config(text="Stopping - putting the normal prices back...", fg="#f3c969")
+        status.config(text="Exiting - putting the normal prices back...", fg="#f3c969")
         stop_btn.config(state="disabled")
         threading.Thread(target=runner.stop, daemon=True).start()
 

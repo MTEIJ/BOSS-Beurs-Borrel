@@ -116,7 +116,7 @@
     <img src="/static/logo-white.png" alt="BOSS">
     <h2>Beurs admin</h2>
     <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" autofocus>
-    <button class="btn go big" id="loginBtn">Open</button>
+    <button class="btn go big" id="loginBtn">Log in</button>
     <p class="muted" id="loginErr"></p>
     <p class="hint">Forgot the PIN? It is in the .env file next to the program (ADMIN_PIN).</p>
   </div>
@@ -140,14 +140,14 @@
     <div class="page" data-page="overview">
       <section class="block controls">
         <div class="row">
-          <button class="btn go big" id="startBtn">Open</button>
+          <button class="btn go big" id="startBtn">Open market</button>
           <button class="btn danger big" id="crashBtn">Crash</button>
           <label class="toggle"><input type="checkbox" id="autoCrash"> Random crashes</label>
           <span class="muted" id="nextCrash"></span>
           <label class="toggle" style="margin-left:14px">Noise <select id="noiseLevel"><option value="off">Off</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
           <span style="flex:1"></span>
           <span class="when" id="roundInfo"></span>
-          <button class="btn" id="stopBtn">Close</button>
+          <button class="btn" id="stopBtn">Close market</button>
         </div>
         <div class="msg warn" id="zettleNote" hidden style="margin-top:12px">Refresh the Zettle app after every price change.</div>
       </section>
@@ -256,7 +256,7 @@
         <h2>Program</h2>
         <div class="row">
           <a class="btn quiet small" href="#setup">Setup</a>
-          <button class="btn small" id="quitBtn" title="Stops the beurs program on this laptop">Stop the beurs program</button>
+          <button class="btn small" id="quitBtn" title="Quits BOSS Beurs on this laptop (the market closes too)">Exit BOSS Beurs</button>
           <span class="muted" id="verMsg"></span>
         </div>
       </section>
@@ -726,12 +726,12 @@ function renderPrices(s) {
 $("quitBtn").onclick = async () => {
   const b = $("quitBtn");
   if (!b.dataset.armed) {          // in-page confirm, like Close market
-    b.dataset.armed = "1"; b.textContent = "Click again to stop"; b.classList.add("danger");
-    setTimeout(() => { delete b.dataset.armed; b.textContent = "Stop the beurs program"; b.classList.remove("danger"); }, 4000);
+    b.dataset.armed = "1"; b.textContent = "Click again to exit"; b.classList.add("danger");
+    setTimeout(() => { delete b.dataset.armed; b.textContent = "Exit BOSS Beurs"; b.classList.remove("danger"); }, 4000);
     return;
   }
-  try { await post("/api/admin/quit", {}); document.body.innerHTML = '<div class="login"><div><img src="/static/logo-white.png" alt=""><h2>The beurs program has stopped</h2><p class="muted">Start it again with BOSS-Beurs.exe.</p></div></div>'; }
-  catch (err) { b.textContent = "Could not stop: " + err.message; }
+  try { await post("/api/admin/quit", {}); document.body.innerHTML = '<div class="login"><div><img src="/static/logo-white.png" alt=""><h2>BOSS Beurs has exited</h2><p class="muted">Start it again with the BOSS Beurs exe.</p></div></div>'; }
+  catch (err) { b.textContent = "Could not exit: " + err.message; }
 };
 async function checkUpdate() {
   try {

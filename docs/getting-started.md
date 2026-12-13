@@ -13,7 +13,7 @@
 2. Make a folder, e.g. `Documents\BOSS Beurs`, and put the exe in it. Everything the program saves stays in that folder.
 3. Double-click it. Windows may say *"Windows protected your PC"* → **More info → Run anyway** (the program isn't code-signed).
 4. A small **BOSS Beurs window** opens: that's the beurs running. Keep it open; it has *Admin*, *TV screen*,
-   *Setup* and **Stop BOSS Beurs**. Closing it asks first. Your browser opens the **setup page**:
+   *Setup* and **Exit BOSS Beurs**. Closing it asks first. Your browser opens the **setup page**:
    - **Zettle API key**: paste it. The page checks it with Zettle right away. No key yet? Leave it empty to
      try the beurs in demo (made-up drinks, simulated sales).
    - **PINs**: made up for you. The **admin PIN** is for the committee, the **Kassa PIN** for the bartenders. Write them down.
@@ -34,10 +34,10 @@ Moving to another laptop? Copy the whole folder (with `.env` and `data`) and you
 |---|---|
 | Before | Start the exe. Check the **Drinks** tab in admin: tick off what you don't sell tonight, drag them in the order you like (the Kassa uses the same order and folders). |
 | Before | Free keg? Type `0` in **Fixed €** for that drink. |
-| Doors open | **Open**. Open the TV screen, press F11, click **Sound** once (for the crash siren). |
+| Doors open | **Open market**. Open the TV screen, press F11, click **Sound** once (for the crash siren). |
 | During | Prices change every 2 minutes. Random crashes happen by themselves; the **Crash** button starts one right away. |
 | During | The tablet shows the same prices as the TV. A changed price during an order? The Kassa asks before charging. |
-| End | **Close market**, then **Stop BOSS Beurs** (in the BOSS Beurs window, or Settings in admin). Prices go back to normal; the evening is saved as CSV in `data/exports`. |
+| End | **Close market**, then **Exit BOSS Beurs** (in the BOSS Beurs window, or Settings in admin). Prices go back to normal; the evening is saved as CSV in `data/exports`. |
 | Oops | Laptop crashed mid-borrel? Start the program again: it puts the normal Zettle prices back first. Double-clicking the exe while it's running just opens admin. |
 
 ## After the borrel
