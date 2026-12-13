@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest"><img alt="Download the laptop program" src="https://img.shields.io/badge/Windows-laptop_program-7b1f2d?style=flat-square"></a>
-  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases?q=kassa-v&expanded=true"><img alt="Download the Kassa app" src="https://img.shields.io/badge/Android-Kassa_app-4a1019?style=flat-square"></a>
+  <a href="https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/download/kassa-latest/BOSS-Beurs-Kassa.apk"><img alt="Download the Kassa app" src="https://img.shields.io/badge/Android-Kassa_app-4a1019?style=flat-square"></a>
   <img alt="Laptop program version" src="https://img.shields.io/github/v/release/MTEIJ/BOSS-Beurs-Borrel?filter=beurs-v*&label=laptop&style=flat-square&color=555">
   <img alt="Kassa app version" src="https://img.shields.io/github/v/release/MTEIJ/BOSS-Beurs-Borrel?filter=kassa-v*&label=kassa&style=flat-square&color=555">
 </p>

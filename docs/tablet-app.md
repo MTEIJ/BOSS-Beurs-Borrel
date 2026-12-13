@@ -6,8 +6,8 @@ the normal BOSS Zettle account. Sales go straight into the market.
 
 ## Installing (once per tablet)
 
-1. On the tablet, open the [releases](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases), find the newest
-   **BOSS Beurs Kassa** and tap the `.apk`. Allow "install unknown apps" for the browser once, then **Install**.
+1. On the tablet, download the [newest Kassa app](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/download/kassa-latest/BOSS-Beurs-Kassa.apk)
+   and open the `.apk`. Allow "install unknown apps" for the browser once, then **Install**.
 2. Open the app → type the laptop address (shown in admin, e.g. `https://kassa.example.nl`) → **Connect**.
 3. Enter the **Kassa PIN** → **Log in to Zettle** (BOSS account) → ⋮ **Card reader settings** → pair the reader.
 
