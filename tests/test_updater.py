@@ -44,3 +44,9 @@ def test_no_check_right_after_an_update(monkeypatch):
 
 def test_build_numbers():
     assert updater.build_number("2.0.17") == 17 and updater.build_number("2.0.dev") == 0
+
+
+def test_versioned_exe_names():
+    assert updater.VERSIONED.match("BOSS-Beurs-2.0.16.exe").group(1) == "2.0.16"
+    assert updater.VERSIONED.match("boss-beurs-2.0.16.EXE")
+    assert not updater.VERSIONED.match("BOSS-Beurs.exe") and not updater.VERSIONED.match("BOSS-Beurs.old.exe")

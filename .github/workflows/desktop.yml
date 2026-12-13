@@ -76,17 +76,23 @@ jobs:
           Stop-Process -Id $p.Id -Force
           if (-not $ok) { Get-Content (Join-Path $home_dir "data/beurs.log") -ErrorAction SilentlyContinue; throw "The exe did not start" }
 
+      - name: Versioned file name
+        shell: pwsh
+        run: Copy-Item dist/BOSS-Beurs.exe "dist/BOSS-Beurs-$env:VERSION.exe"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: beurs-v${{ env.VERSION }}
           name: BOSS Beurs ${{ env.VERSION }}
           make_latest: "true"
-          files: dist/BOSS-Beurs.exe
+          files: |
+            dist/BOSS-Beurs-${{ env.VERSION }}.exe
+            dist/BOSS-Beurs.exe
           body: |
             The beurs program for the bar laptop (Windows).
 
-            **First time:** download `BOSS-Beurs.exe`, put it in its own folder (e.g. `Documents\BOSS Beurs`) and double-click it.
+            **First time:** download `BOSS-Beurs-${{ env.VERSION }}.exe` (`BOSS-Beurs.exe` is the same file, kept for older versions' self-update), put it in its own folder (e.g. `Documents\BOSS Beurs`) and double-click it.
             Windows may say "Windows protected your PC": click **More info → Run anyway** (the program isn't code-signed).
             The setup page opens; fill it in once.
 

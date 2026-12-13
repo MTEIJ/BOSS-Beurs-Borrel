@@ -210,6 +210,7 @@
         <div class="row">
           <a class="btn quiet small" href="/setup">Setup</a>
           <button class="btn small" id="quitBtn" title="Stops the beurs program on this laptop">Stop the beurs program</button>
+          <span class="muted" id="verMsg"></span>
         </div>
       </section>
     </div>
@@ -519,6 +520,7 @@ $("quitBtn").onclick = async () => {
 async function checkUpdate() {
   try {
     const u = await api("/api/admin/update");
+    $("verMsg").textContent = "Version " + u.current;
     if (!u.latest || !u.latest.newer) return;
     const bar = $("updateBar"); bar.hidden = false;
     bar.innerHTML = u.can_update

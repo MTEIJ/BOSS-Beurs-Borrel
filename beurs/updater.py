@@ -1,13 +1,15 @@
 """Self-update for BOSS-Beurs.exe from the GitHub releases of this repository.
 
-Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs.exe attached:
-automatically at every start (before the beurs runs), and via "Update now" in admin. The running exe renames itself to
-BOSS-Beurs.old.exe (allowed on Windows), the new one takes its name and is started.
+Only for the Windows exe. Checks for a newer "beurs-v2.0.<build>" release with BOSS-Beurs-2.0.<build>.exe (or the
+older fixed name BOSS-Beurs.exe) attached: automatically at every start (before the beurs runs), and via "Update now"
+in admin. The running exe renames itself to BOSS-Beurs.old.exe (allowed on Windows) and the new one is started.
+A versioned file name (BOSS-Beurs-2.0.15.exe) becomes the new version's name; any other name is kept.
 """
 from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -17,7 +19,8 @@ from . import __version__
 
 log = logging.getLogger("beurs.updater")
 REPO = os.environ.get("BOSS_UPDATE_REPO", "MTEIJ/BOSS-Beurs-Borrel")
-ASSET = "BOSS-Beurs.exe"
+ASSET = "BOSS-Beurs.exe"                                    # fixed name, still attached for older exes
+VERSIONED = re.compile(r"^BOSS-Beurs-(\d+(?:\.\d+)*)\.exe$", re.I)   # BOSS-Beurs-2.0.15.exe
 TAG = "beurs-v"
 
 
@@ -45,7 +48,9 @@ async def latest() -> dict | None:
         tag = rel.get("tag_name", "")
         if rel.get("draft") or rel.get("prerelease") or not tag.startswith(TAG):
             continue
-        asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
+        assets = rel.get("assets", [])
+        asset = (next((a for a in assets if VERSIONED.match(a.get("name", ""))), None)
+                 or next((a for a in assets if a.get("name") == ASSET), None))
         if not asset:
             continue
         version = tag[len(TAG):]
@@ -69,12 +74,13 @@ async def install(info: dict) -> Path:
     if len(r.content) < 5_000_000 or r.content[:2] != b"MZ":
         raise RuntimeError("the download does not look like the BOSS-Beurs program")
     new.write_bytes(r.content)
+    target = exe.with_name(f"BOSS-Beurs-{info['version']}.exe") if VERSIONED.match(exe.name) else exe
     if old.exists():
         old.unlink()
     exe.rename(old)
-    new.rename(exe)
-    log.warning("Updated to %s", info["version"])
-    return exe
+    new.rename(target)
+    log.warning("Updated to %s (%s)", info["version"], target.name)
+    return target
 
 
 def cleanup_old() -> None:

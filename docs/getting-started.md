@@ -1,4 +1,4 @@
-# 🚀 Getting started
+# Getting started
 
 ## What you need
 
@@ -9,7 +9,7 @@
 
 ## First time on a laptop
 
-1. Download **`BOSS-Beurs.exe`** from the [latest release](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest).
+1. Download **`BOSS-Beurs-<version>.exe`** from the [latest release](https://github.com/MTEIJ/BOSS-Beurs-Borrel/releases/latest).
 2. Make a folder, e.g. `Documents\BOSS Beurs`, and put the exe in it. Everything the program saves stays in that folder.
 3. Double-click it. Windows may say *"Windows protected your PC"* → **More info → Run anyway** (the program isn't code-signed).
 4. A small **BOSS Beurs window** opens: that's the beurs running. Keep it open; it has *Admin*, *TV screen*,

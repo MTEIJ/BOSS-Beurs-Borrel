@@ -125,7 +125,7 @@ class ServerConfig:
     admin_pin: str = "1234"
     till_pin: str = ""        # PIN for the Kassa app only (no admin rights); empty = admin PIN
     till_cash: bool = False   # show a Cash button on the Kassa (off: card only)
-    # Private link for admin + Kassa through the Cloudflare tunnel (e.g. boss-kassa.mteij.nl), for
+    # Private link for admin + Kassa through the Cloudflare tunnel (e.g. kassa.example.nl), for
     # networks like eduroam. Must be protected with Cloudflare Access (access_team + access_aud).
     private_hostname: str = ""
     access_team: str = ""     # <team>.cloudflareaccess.com

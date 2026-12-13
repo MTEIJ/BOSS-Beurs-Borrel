@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 import dataclasses
 
+from . import __version__
 from .config import Config, ConfigError
 from .store import apply_items, save_items, save_settings
 from .export import sales_csv, save_exports, summary_csv
@@ -369,6 +370,7 @@ def create_apps(cfg: Config, *, zettle_client: ZettleClient | None = None, backu
         snap["mode"] = cfg.mode
         snap["sales"] = dataclasses.asdict(cfg.sales)
         snap["till_cash"] = bool(cfg.server.till_cash)
+        snap["version"] = __version__
         snap["sync"] = status()
         snap["public"] = state["tunnel"].info() if state["tunnel"] else None
         return snap

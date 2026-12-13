@@ -1,4 +1,4 @@
-# 📈 How prices move
+# How prices move
 
 ## The market
 
@@ -10,7 +10,7 @@
 - The price you pay is fixed per **round** (2 minutes), so the TV, the Kassa and the card reader always agree.
   The thin line on the charts shows where the next round is heading.
 
-## Crashes 💥
+## Crashes
 
 - Everything drops to **15% below normal** (never under the minimum or the purchase price) for **90 seconds**.
 - Afterwards prices return to where they were before the crash.
@@ -57,7 +57,7 @@ the next start still knows the true originals.
 Items come straight from the Zettle library: every **variant with a fixed price** becomes an item.
 Products with "price at checkout" can't be on the beurs (they're listed in admin).
 
-## Alcoholwet ⚖️
+## Alcoholwet
 
 Some municipalities restrict alcohol price promotions in bars (e.g. happy-hour bans). The defaults keep
 discounts at 25% or less, and admin warns above that. Check the APV of the gemeente and present the

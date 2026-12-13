@@ -1,4 +1,4 @@
-# 🛠️ Development
+# Development
 
 ## Run from source
 
@@ -55,3 +55,15 @@ When something external changes:
 - **Zettle SDK**: bump `zettleVersion` in `android/app/build.gradle.kts` (see Zettle's GitHub for releases).
 - **Android build tools**: bump the Android Gradle Plugin / Gradle versions in `android/` and the workflow.
 - **GitHub Actions**: bump the `@v4`/`@v5` action versions when GitHub warns about deprecations.
+
+## Handing over
+
+What is tied to a person, and what to move when that person leaves:
+
+| What | Where | To hand over |
+|---|---|---|
+| Code, releases, self-updates | GitHub repo `MTEIJ/BOSS-Beurs-Borrel` | Transfer the repo (Settings → Transfer). GitHub redirects the old name, so installed exes and tablets keep updating. To point them at another repo for good, change `REPO` in `beurs/updater.py` and in `android/.../Updater.kt`. |
+| Build secrets | Repo → Settings → Secrets: `KASSA_KEYSTORE_B64`, `KASSA_KEYSTORE_PASSWORD`, `KASSA_KEY_ALIAS`, `KASSA_KEY_PASSWORD`, `ZETTLE_PACKAGES_TOKEN` | Move with the repo. Keep a copy of the signing key: without it, tablets must uninstall and reinstall the app. |
+| Domain, tunnel, login | Cloudflare account | See [online links](online-links.md#moving-to-another-domain-or-cloudflare-account). |
+| Zettle API key, Zettle app login | BOSS Zettle account (treasurer) | Nothing to move; make a new API key if needed. |
+| Laptop settings | `.env` and `data/` next to the exe | Copy the folder; keep `.env` in the board's password manager. |

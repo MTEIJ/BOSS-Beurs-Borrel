@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
             <p>The Kassa can't reach the beurs laptop. Check that the laptop is on, has internet, and that the BOSS Beurs window is open.</p>
             <p class="s" id="t">Trying again automatically…</p>
             <button onclick="Kassa.reload()">Try now</button><button class="n" onclick="Kassa.changeServer()">Change laptop address</button>
-            <p><small>${server.replace("<", "&lt;")} · ${detail.replace("<", "&lt;")}</small></p>
+            <p><small>${server.replace("<", "&lt;")} · ${detail.replace("<", "&lt;")} · Kassa app ${BuildConfig.VERSION_NAME}</small></p>
             </div></body></html>""".trimIndent()
         runOnUiThread {
             setupShown = false
@@ -276,10 +276,11 @@ class MainActivity : ComponentActivity() {
             .e{color:#ffd3d9;background:rgba(255,77,94,.15);border:1px solid rgba(255,77,94,.6);padding:10px 12px;margin:12px 0}p{color:#b79aa1}</style></head><body><div class="b">
             <h1>BOSS Beurs · Kassa</h1>
             ${if (error != null) "<div class='e'>${error.replace("<", "&lt;")}</div>" else ""}
-            <p>Address of the beurs laptop: the private link from the setup page, or the laptop on the same Wi-Fi. For example <b>https://boss-kassa.mteij.nl</b> or <b>http://192.168.0.124:8000</b></p>
-            <input id="s" value="${current.replace("\"", "")}" placeholder="https://boss-kassa.mteij.nl" inputmode="url">
+            <p>Address of the beurs laptop: the private link from the setup page, or the laptop on the same Wi-Fi. For example <b>https://kassa.example.nl</b> or <b>http://192.168.0.124:8000</b></p>
+            <input id="s" value="${current.replace("\"", "")}" placeholder="https://kassa.example.nl" inputmode="url">
             <button onclick="this.textContent='Connecting…';this.disabled=true;Kassa.setServer(document.getElementById('s').value)">Connect</button>
             ${if (current.isNotBlank()) "<button class=\"n\" onclick=\"Kassa.reload()\">Try again</button>" else ""}
+            <p style="font-size:12px">Kassa app ${BuildConfig.VERSION_NAME}</p>
             </div></body></html>""".trimIndent()
         runOnUiThread {
             setupShown = true
@@ -289,7 +290,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * "boss-kassa.mteij.nl" -> https://boss-kassa.mteij.nl (private link through Cloudflare)
+     * "kassa.example.nl" -> https://kassa.example.nl (private link through Cloudflare)
      * "192.168.0.124"       -> http://192.168.0.124:8000 (laptop on the same Wi-Fi)
      */
     private fun normalizeServer(input: String): String {
