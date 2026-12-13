@@ -604,6 +604,11 @@ async function checkUpdate() {
   try {
     const u = await api("/api/admin/update");
     $("verMsg").textContent = "Version " + u.current;
+    if (u.updated_from && sessionStorage.getItem("updNote") !== u.current) {
+      const bar = $("updateBar"); bar.hidden = false; bar.className = "msg ok";
+      bar.innerHTML = `Updated to <b>${esc(u.current)}</b> (was ${esc(u.updated_from)}). <a href="#" onclick="this.parentElement.hidden=true; return false">OK</a>`;
+      try { sessionStorage.setItem("updNote", u.current); } catch (e) {}
+    }
     if (!u.latest || !u.latest.newer) return;
     const bar = $("updateBar"); bar.hidden = false;
     bar.innerHTML = u.can_update
@@ -611,8 +616,18 @@ async function checkUpdate() {
       : `New version <b>${esc(u.latest.version)}</b> is out: <a href="${esc(u.latest.page)}" target="_blank">download it</a>.`;
     if ($("updBtn")) $("updBtn").onclick = async () => {
       $("updBtn").disabled = true; $("updBtn").textContent = "Downloading…";
-      try { await post("/api/admin/update", {}); bar.textContent = "Updated - the program restarts in a moment."; }
-      catch (err) { bar.textContent = "Update failed: " + err.message; }
+      try {
+        await post("/api/admin/update", {});
+        bar.textContent = `Installing ${u.latest.version} - the program restarts and this page reloads by itself…`;
+        restarting = true;
+        await new Promise(r => setTimeout(r, 3000));
+        for (let i = 0; i < 90; i++) {
+          try { const r = await fetch("/api/state?history=false", { cache: "no-store" }); if (r.ok) { location.reload(); return; } } catch (e) {}
+          await new Promise(r => setTimeout(r, 1000));
+        }
+        location.reload();
+      }
+      catch (err) { bar.className = "msg bad"; bar.textContent = "Update failed: " + err.message; }
     };
   } catch (e) {}
 }

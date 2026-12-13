@@ -59,21 +59,30 @@ async def latest() -> dict | None:
     return None
 
 
-async def install(info: dict) -> Path:
-    """Download the new exe next to the running one and swap them. Returns the path to start."""
+async def install(info: dict, progress=None) -> Path:
+    """Download the new exe next to the running one and swap them. Returns the path to start.
+    progress(done_bytes, total_bytes) is called while downloading (total 0 = unknown)."""
     if not can_update():
         raise RuntimeError("Self-update only works in BOSS-Beurs.exe on Windows")
     exe = Path(sys.executable).resolve()
     new, old = exe.with_name("BOSS-Beurs.new.exe"), exe.with_name("BOSS-Beurs.old.exe")
+    chunks: list[bytes] = []
     async with httpx.AsyncClient(timeout=300, follow_redirects=True) as http:
-        r = await http.get(info["url"])
-        r.raise_for_status()
-        host = r.url.host or ""
-        if not (host == "github.com" or host.endswith(".github.com") or host.endswith(".githubusercontent.com")):
-            raise RuntimeError(f"unexpected download host {host}")
-    if len(r.content) < 5_000_000 or r.content[:2] != b"MZ":
+        async with http.stream("GET", info["url"]) as r:
+            r.raise_for_status()
+            host = r.url.host or ""
+            if not (host == "github.com" or host.endswith(".github.com") or host.endswith(".githubusercontent.com")):
+                raise RuntimeError(f"unexpected download host {host}")
+            total, done = int(r.headers.get("content-length") or 0), 0
+            async for chunk in r.aiter_bytes():
+                chunks.append(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+    content = b"".join(chunks)
+    if len(content) < 5_000_000 or content[:2] != b"MZ":
         raise RuntimeError("the download does not look like the BOSS-Beurs program")
-    new.write_bytes(r.content)
+    new.write_bytes(content)
     target = exe.with_name(f"BOSS-Beurs-{info['version']}.exe") if VERSIONED.match(exe.name) else exe
     if old.exists():
         old.unlink()

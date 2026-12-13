@@ -150,7 +150,8 @@ class Runner:
         @app.get("/api/admin/update", dependencies=[Depends(admin)])
         async def check_update():
             info = await updater.latest() if updater.can_update() else None
-            return {"current": __version__, "can_update": updater.can_update(), "latest": info}
+            return {"current": __version__, "can_update": updater.can_update(), "latest": info,
+                    "updated_from": os.environ.get("BOSS_UPDATED_FROM")}
 
         @app.post("/api/admin/quit", dependencies=[Depends(admin)])
         async def quit_program():
@@ -248,25 +249,76 @@ def _update_at_start() -> bool:
     for long: offline or slow -> just start this version."""
     if not updater.can_update() or os.environ.get("BOSS_JUST_UPDATED") or os.environ.get("BOSS_NO_UPDATE"):
         return False
+    st = {"version": None, "done": 0, "total": 0, "finished": False, "exe": None, "error": None}
 
     async def go():
         info = await asyncio.wait_for(updater.latest(), 8)
         if not info or not info["newer"]:
             return None
+        st["version"] = info["version"]
         log.warning("Updating to %s ...", info["version"])
-        return await asyncio.wait_for(updater.install(info), 180)
+        return await asyncio.wait_for(updater.install(info, lambda d, t: st.update(done=d, total=t)), 180)
 
-    try:
-        new_exe = asyncio.run(go())
-    except Exception as e:
-        log.warning("Update at start skipped: %s", e)
-        return False
+    def work():
+        try:
+            st["exe"] = asyncio.run(go())
+        except Exception as e:
+            st["error"] = str(e)
+            log.warning("Update at start skipped: %s", e)
+        st["finished"] = True
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    while not st["finished"] and not st["version"]:      # only show a window once an update is found
+        t.join(0.1)
+    if st["version"]:
+        _update_window(st)
+    t.join()
+    new_exe = st["exe"]
     if not new_exe:
         return False
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if sys.stdout and sys.stdout.isatty() else 0
     subprocess.Popen([str(new_exe), *sys.argv[1:]], close_fds=True, creationflags=flags,
-                     env={**os.environ, "BOSS_JUST_UPDATED": "1"})
+                     env={**os.environ, "BOSS_JUST_UPDATED": "1", "BOSS_UPDATED_FROM": __version__})
     return True
+
+
+def _update_window(st: dict) -> None:
+    """Small window while a new version downloads at start-up: "Updating to 2.0.18 - 45%"."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        import tkinter as tk
+    except Exception:
+        return
+    win = tk.Tk()
+    win.title("BOSS Beurs - updating")
+    win.configure(bg="#12070a")
+    win.geometry("380x150")
+    win.resizable(False, False)
+    tk.Label(win, text=f"Updating BOSS Beurs to {st['version']}", bg="#7b1f2d", fg="#fff",
+             font=("Georgia", 13, "bold"), anchor="w", padx=16, pady=10).pack(fill="x")
+    msg = tk.Label(win, text="Downloading...", bg="#12070a", fg="#f6ecee", font=("Segoe UI", 11), anchor="w")
+    msg.pack(fill="x", padx=16, pady=(14, 6))
+    bar = tk.Canvas(win, height=10, bg="#26121a", highlightthickness=0)
+    bar.pack(fill="x", padx=16)
+    fill = bar.create_rectangle(0, 0, 0, 10, fill="#2fd47a", width=0)
+    tk.Label(win, text="Don't close this window: the beurs starts by itself.", bg="#12070a", fg="#b79aa1",
+             font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(8, 0))
+    win.protocol("WM_DELETE_WINDOW", lambda: None)      # closing halfway would leave no program
+
+    def poll():
+        if st["finished"]:
+            win.destroy()
+            return
+        if st["total"]:
+            pct = st["done"] * 100 // st["total"]
+            bar.coords(fill, 0, 0, bar.winfo_width() * pct / 100, 10)
+            msg.config(text=f"Downloading... {pct}%" if pct < 100 else "Installing and restarting...")
+        win.after(150, poll)
+
+    win.after(150, poll)
+    win.mainloop()
 
 
 def _already_running() -> bool:
@@ -296,7 +348,7 @@ def _run_window(runner: Runner, root: Path) -> bool:
     win = tk.Tk()
     win.title("BOSS Beurs")
     win.configure(bg=BG)
-    win.geometry("440x400")
+    win.geometry("440x436" if os.environ.get("BOSS_UPDATED_FROM") else "440x400")
     win.resizable(False, False)
     static = Path(__file__).parent / "static"
     try:
@@ -314,6 +366,9 @@ def _run_window(runner: Runner, root: Path) -> bool:
         pass
     tk.Label(head, text="Beurs", bg=RED, fg="#fff", font=("Georgia", 16, "bold")).pack(side="left")
     tk.Label(head, text=__version__, bg=RED, fg="#f1d3d9", font=("Segoe UI", 9)).pack(side="right", padx=14)
+    if os.environ.get("BOSS_UPDATED_FROM"):
+        tk.Label(win, text=f"Updated to {__version__} (was {os.environ['BOSS_UPDATED_FROM']})", bg="#2a2412",
+                 fg="#f3c969", font=("Segoe UI", 10, "bold"), anchor="w", padx=16, pady=6).pack(fill="x")
 
     status = tk.Label(win, text="Running", bg=BG, fg="#2fd47a", font=("Segoe UI", 13, "bold"), anchor="w")
     status.pack(fill="x", padx=16, pady=(14, 0))
@@ -407,5 +462,5 @@ def _stop_on_console_close(runner: Runner) -> None:
 
 def _respawn(runner: Runner) -> int:
     if runner.respawn:
-        subprocess.Popen([str(runner.respawn)], close_fds=True, env={**os.environ, "BOSS_JUST_UPDATED": "1"})
+        subprocess.Popen([str(runner.respawn)], close_fds=True, env={**os.environ, "BOSS_JUST_UPDATED": "1", "BOSS_UPDATED_FROM": __version__})
     return 0

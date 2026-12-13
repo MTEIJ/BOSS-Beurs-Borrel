@@ -13,7 +13,7 @@ def fake(monkeypatch, latest, installed=Path("C:/BOSS/BOSS-Beurs.exe")):
     async def _latest():
         return latest
 
-    async def _install(info):
+    async def _install(info, progress=None):
         return installed
     monkeypatch.setattr(updater, "latest", _latest)
     monkeypatch.setattr(updater, "install", _install)

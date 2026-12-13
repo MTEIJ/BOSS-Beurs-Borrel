@@ -58,7 +58,7 @@ object Updater {
     fun newer(r: Release?): Boolean = r != null && r.versionCode > BuildConfig.VERSION_CODE
 
     /** Downloads the APK and hands it to Android's package installer. Call off the UI thread. */
-    fun install(ctx: Context, r: Release) {
+    fun install(ctx: Context, r: Release, progress: (Int) -> Unit = {}) {
         val url = URL(r.apkUrl)
         require(url.protocol == "https" && (url.host == "github.com" || url.host.endsWith(".github.com"))) { "unexpected download host" }
         val installer = ctx.packageManager.packageInstaller
@@ -73,9 +73,20 @@ object Updater {
             c.connectTimeout = 15_000
             c.readTimeout = 60_000
             try {
+                val total = c.contentLengthLong
                 c.inputStream.use { input ->
                     session.openWrite("kassa.apk", 0, -1).use { out ->
-                        input.copyTo(out)
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        var last = -1
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                            if (pct != last) { last = pct; progress(pct) }
+                        }
                         session.fsync(out)
                     }
                 }

@@ -20,6 +20,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,15 +66,47 @@ class MainActivity : ComponentActivity() {
     private fun installUpdate(r: Updater.Release) {
         if (installing) return
         installing = true
-        sendToPage("window.kassaUpdating && window.kassaUpdating(${JSONObject.quote(r.versionName)})")
+        showUpdating(r.versionName)
         thread {
             try {
-                Updater.install(this, r)
+                Updater.install(this, r) { pct -> sendToPage("window.setP && setP($pct)") }
+                sendToPage("window.setP && setP(100)")
+                // Android installs it and restarts the app; if nothing happens, offer a way back
+                handler.postDelayed({ sendToPage("window.stuck && stuck()") }, 90_000)
             } catch (e: Exception) {
-                sendToPage("window.kassaUpdateFailed && window.kassaUpdateFailed(${JSONObject.quote(e.toString())})")
+                sendToPage("window.failed && failed(${JSONObject.quote(e.message ?: e.toString())})")
             } finally {
                 installing = false
             }
+        }
+    }
+
+    /** Full screen while the app updates itself: version, download progress, then "installing". */
+    private fun showUpdating(version: String) {
+        val html = """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{background:#12070a;color:#f6ecee;font-family:"Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
+            .b{width:min(520px,90vw);padding:24px}h1{font-family:Georgia,serif;margin:0 0 6px;font-size:30px}p{color:#b79aa1;font-size:17px}
+            .bar{height:12px;background:#26121a;margin:18px 0 10px}.f{height:12px;width:0;background:#2fd47a;transition:width .2s}
+            #t{color:#f6ecee;font-weight:600}button{margin-top:16px;font-size:19px;padding:14px 22px;border:0;background:#7b1f2d;color:#fff;font-weight:600}</style></head><body><div class="b">
+            <h1>Updating the Kassa app</h1>
+            <p>From ${BuildConfig.VERSION_NAME} to <b style="color:#f6ecee">$version</b>. Don't close the app.</p>
+            <div class="bar"><div class="f" id="f"></div></div>
+            <div id="t">Downloading…</div>
+            <button id="c" hidden onclick="Kassa.reload()">Continue without updating</button>
+            <script>
+            function setP(p){ if(p<0){document.getElementById('t').textContent='Downloading…';return}
+              document.getElementById('f').style.width=p+'%';
+              document.getElementById('t').textContent = p>=100 ? 'Installing… the app restarts by itself.' : 'Downloading… '+p+'%'; }
+            function failed(e){ document.getElementById('t').textContent='Update failed: '+e; document.getElementById('c').hidden=false; }
+            function stuck(){ document.getElementById('t').textContent='The update did not finish.'; document.getElementById('c').hidden=false; }
+            </script></div></body></html>""".trimIndent()
+        runOnUiThread {
+            setupShown = false
+            updateShown = true
+            stopOfflineRetry()
+            web.stopLoading()
+            web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null)
         }
     }
     private var pendingReference: String? = null
@@ -99,12 +132,14 @@ class MainActivity : ComponentActivity() {
     /** Open the Kassa page of the laptop (leaves the setup and offline pages). */
     private fun openServer(server: String) {
         setupShown = false
+        updateShown = false
         stopOfflineRetry()
         web.loadUrl("$server/pos")
     }
 
     // ---------- laptop offline: own screen instead of the Cloudflare / WebView error page ----------
     @Volatile private var offlineShown = false
+    @Volatile private var updateShown = false        // the update screen stays until the app restarts
     private val offlineRetry = object : Runnable {
         override fun run() {
             if (!offlineShown) return
@@ -140,6 +175,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showOffline(detail: String) {
+        if (updateShown) return
         val server = prefs.getString("server", "") ?: ""
         val html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -231,6 +267,12 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() }
         })
+
+        // first start after an update: say so
+        val last = prefs.getString("lastVersion", null)
+        if (last != null && last != BuildConfig.VERSION_NAME)
+            Toast.makeText(this, "Kassa app updated to ${BuildConfig.VERSION_NAME} (was $last)", Toast.LENGTH_LONG).show()
+        prefs.edit().putString("lastVersion", BuildConfig.VERSION_NAME).apply()
 
         val server = prefs.getString("server", null)
         if (server.isNullOrBlank()) showSetup(null) else openServer(server)
