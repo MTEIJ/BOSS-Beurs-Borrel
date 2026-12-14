@@ -165,6 +165,7 @@
 
 <div class="menu" id="menu">
   <button data-a="reader">Card reader settings</button>
+  <button data-a="reconnect" id="mReconnect" hidden>Reconnect card reader</button>
   <button data-a="zlogin">Log in to Zettle</button>
   <button data-a="zlogout">Log out of Zettle</button>
   <button data-a="server">Change laptop address</button>
@@ -175,6 +176,7 @@
 </div>
 
 <div class="ov" id="ov"><div class="box"><div class="em" id="ovEm"></div><h3 id="ovTitle"></h3><div class="amt num" id="ovAmt"></div><p id="ovText"></p><button class="big cash" id="ovBtn" hidden>OK</button>
+  <button class="big card" id="ovReconnect" hidden style="margin-left:10px">Reconnect card reader</button>
   <div id="ovAsk" hidden style="display:none;gap:10px;justify-content:center;margin-top:18px"><button class="big card" id="askYes"></button><button class="big cash" id="askNo">Cancel</button></div></div></div>
 
 <script>
@@ -304,7 +306,7 @@ $("cartHead").onclick = () => setSheet(!$("app").classList.contains("cart-open")
 function overlay(em, title, amt, text, btn) {
   $("ovAsk").hidden = true;
   $("ov").classList.add("show"); $("ovEm").hidden = true; $("ovTitle").className = em === "✅" ? "up" : (em === "⚠️" || em === "❌") ? "down" : ""; $("ovTitle").textContent = title; $("ovAmt").textContent = amt || "";
-  $("ovText").textContent = text || ""; $("ovBtn").hidden = !btn;
+  $("ovText").textContent = text || ""; $("ovBtn").hidden = !btn; $("ovReconnect").hidden = true;
 }
 $("ovBtn").onclick = () => $("ov").classList.remove("show");
 function ask(text, yes) {
@@ -363,6 +365,7 @@ window.kassaResult = async (r) => {
     busy = false; render();
     overlay(r.status === "cancelled" ? "↩️" : "❌", r.status === "cancelled" ? "Payment cancelled" : "Payment failed", cents(q.total),
             r.status === "cancelled" ? "Nothing was charged. The order is still here." : (r.reason || "") + " - nothing was booked. The order is still here.", true);
+    if (CAN_RECONNECT) $("ovReconnect").hidden = false;     // card reader won't connect? one tap fixes it
   }
 };
 // a card payment that went through must never get lost: keep it until the laptop has it
@@ -396,6 +399,7 @@ document.addEventListener("click", () => $("menu").classList.remove("show"));
 $("menu").addEventListener("click", e => {
   const a = e.target.dataset.a; if (!a) return;
   if (a === "reader") APP ? Kassa.readerSettings() : alertBox("Only in the tablet app.");
+  if (a === "reconnect") reconnectReader();
   if (a === "zlogin") APP ? Kassa.login() : alertBox("Only in the tablet app.");
   if (a === "zlogout") APP && Kassa.logout();
   if (a === "server") APP ? Kassa.changeServer() : alertBox("Only in the tablet app.");
@@ -403,6 +407,20 @@ $("menu").addEventListener("click", e => {
   if (a === "lock") { store.del("beursPosPin"); PIN = ""; lock(); }
   if (a === "update" && APP) { if (cart.size || busy) alertBox("Finish or clear the current order first."); else Kassa.updateNow(); }
 });
+/* card reader won't connect any more: the app restarts itself (like closing and opening it) and opens the
+   card reader settings. The order is kept in localStorage and comes back after the restart. */
+const CAN_RECONNECT = APP && !!Kassa.reconnectReader;      // older Kassa apps don't have it
+$("mReconnect").hidden = !CAN_RECONNECT;
+function reconnectReader() {
+  if (busy) { alertBox("Wait until the payment is finished."); return; }
+  if (cart.size) store.set("cartKeep", JSON.stringify([...cart])); else store.del("cartKeep");
+  overlay("🔄", "Reconnecting the card reader", "", "The app restarts in a moment and opens the card reader settings. Your order stays.");
+  setTimeout(() => Kassa.reconnectReader(), 300);
+}
+$("ovReconnect").onclick = () => { $("ov").classList.remove("show"); reconnectReader(); };
+try { for (const [id, n] of JSON.parse(store.get("cartKeep", "[]"))) cart.set(id, n); } catch (e) {}
+store.del("cartKeep");
+
 /* built-in updater (tablet app) */
 window.kassaUpdate = (v) => { $("mUpdate").hidden = false; $("mUpdate").textContent = "Update app to " + v; $("menuBtn").classList.add("has-update"); };
 window.kassaUpdating = (v) => overlay("⬆️", "Updating the app to " + v, "", "The app restarts in a moment. If it closes, open BOSS Beurs Kassa again.", true);

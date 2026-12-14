@@ -23,6 +23,8 @@ BOSS key, so nobody can slip in a fake version.
 - Prices changed while you were ordering? The app shows the new total and asks first.
 - Laptop unreachable right after a payment? The app keeps the payment and books it once the connection is back. Never charge twice.
 - Cash is off by default (admin → settings → *Cash on the Kassa*).
+- Card reader dropped and won't connect again? ⋮ → **Reconnect card reader** (also offered after a failed
+  payment). The app restarts itself, keeps the order, and opens the card reader settings. No need to close the app.
 
 ## Building the app (maintainers)
 

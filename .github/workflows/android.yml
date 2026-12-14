@@ -79,6 +79,7 @@ jobs:
           path: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'   # other branches only build (test), the tablets never get them
         uses: softprops/action-gh-release@v2
         with:
           tag_name: kassa-v1.0.${{ github.run_number }}
@@ -95,6 +96,7 @@ jobs:
           files: BOSS-Beurs-Kassa-1.0.${{ github.run_number }}.apk
 
       - name: Update latest APK link
+        if: github.ref == 'refs/heads/main'   # other branches only build (test), the tablets never get them
         uses: softprops/action-gh-release@v2
         with:
           tag_name: kassa-latest

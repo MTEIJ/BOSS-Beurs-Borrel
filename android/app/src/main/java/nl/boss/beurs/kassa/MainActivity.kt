@@ -45,6 +45,11 @@ import kotlin.concurrent.thread
  */
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** Set by RestartActivity after "Reconnect card reader": open the card reader settings once back. */
+        const val EXTRA_OPEN_READER = "openReader"
+    }
+
     private lateinit var web: WebView
 
     /** Newer app version found on GitHub (installed at start-up, or from the menu while open). */
@@ -277,8 +282,20 @@ class MainActivity : ComponentActivity() {
         val server = prefs.getString("server", null)
         if (server.isNullOrBlank()) showSetup(null) else openServer(server)
 
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_READER, false) == true) openReaderWhenLoggedIn(tries = 20)
         checkUpdate(installNow = true)                  // newest version straight away when the app starts
         handler.postDelayed(periodicCheck, 30 * 60 * 1000L)
+    }
+
+    /** After a reconnect restart: open the card reader settings as soon as the Zettle login is restored
+     *  (it is loaded again in the new process). Gives up after ~10 s, e.g. when nobody is logged in. */
+    private fun openReaderWhenLoggedIn(tries: Int) {
+        handler.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            if (ZettleSDK.instance?.authState?.value is User.AuthState.LoggedIn)
+                startActivity(CardReaderAction.Settings.show(this))
+            else if (tries > 1) openReaderWhenLoggedIn(tries - 1)
+        }, 500)
     }
 
     override fun onDestroy() {
@@ -366,6 +383,13 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun login() = runOnUiThread { if (trusted()) ZettleSDK.instance?.login(this@MainActivity) }
 
         @JavascriptInterface fun logout() = runOnUiThread { if (trusted()) ZettleSDK.instance?.logout() }
+
+        /** Card reader dropped and won't connect again: restart the app (the Zettle SDK starts
+         *  clean, like closing and opening the app) and open the card reader settings. Never during a
+         *  payment or an update. The page keeps the order and the PIN in localStorage. */
+        @JavascriptInterface fun reconnectReader() = runOnUiThread {
+            if (trusted() && pendingReference == null && !installing) RestartActivity.restart(this@MainActivity, openReader = true)
+        }
 
         @JavascriptInterface fun readerSettings() = runOnUiThread {
             if (trusted()) startActivity(CardReaderAction.Settings.show(this@MainActivity))
